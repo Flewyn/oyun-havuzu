@@ -188,7 +188,7 @@ opp.cells.forEach((b, c) => b.addEventListener('click', () => { if (!canFire(c))
 function fleetList(side, sunk) { liste.replaceChildren(...FLEET.map((f, i) => { const li = el('li', (side ? 'red' : 'blue') + (sunk[i] ? ' gone' : '')); li.innerHTML = shipSvg(i, false); li.append(f.name); return li; })); }
 const shotText = (l) => `${l.mine ? 'Sen' : 'Rakip'} ${label(l.cell)}: ` + (l.kind === 'miss' ? 'karavana.' : l.kind === 'hit' ? 'isabet!' : `${l.ship} battı!`);
 function renderPlace() {
-  const editing = !V.me.ready; shotSeen = 0; api.tema(ben ? 'kizil' : 'deniz'); showTop('mine', false); bFire.hidden = liste.hidden = true; pb.hidden = !editing;
+  const editing = !V.me.ready; shotSeen = 0; api.tema(ben ? 'kizil' : 'deniz'); Sahne.ac(ben ? 'amiralK' : 'amiral'); showTop('mine', false); bFire.hidden = liste.hidden = true; pb.hidden = !editing;
   if (!draft) draft = V.me.fleet || randomFleet(); const key = 'p' + editing; if (placeKey !== key) { placeKey = key; mine.setCells(Array(100).fill(0)); opp.setCells(Array(100).fill(0)); if (editing) editShips(); else mine.setShips(draft, [], false, true); }
   mine.sea.classList.toggle('edit', editing); api.soz(editing ? 'Filonu yerleştir' : 'Rakip yerleştiriyor', editing ? 'Sürükle: taşı. Dokun: döndür.' : 'O da hazır olunca savaş başlar.');
 }
@@ -207,7 +207,7 @@ async function playShot(l) {
 }
 function settle() {
   const { me, opp: o, last } = V, battle = V.phase === 'battle', my = V.myTurn, side = battle ? (my ? ben : 1 - ben) : api.r.sonuc && api.r.sonuc.win[0] === ben ? ben : 1 - ben;
-  opp.setCells(o.board); mine.setCells(me.board); opp.setShips(o.fleet, o.sunk, !battle); mine.setShips(me.fleet, me.sunk); api.tema(side ? 'kizil' : 'deniz'); showTop(battle && !my ? 'mine' : 'opp', true);
+  opp.setCells(o.board); mine.setCells(me.board); opp.setShips(o.fleet, o.sunk, !battle); mine.setShips(me.fleet, me.sunk); api.tema(side ? 'kizil' : 'deniz'); Sahne.ac(side ? 'amiralK' : 'amiral'); showTop(battle && !my ? 'mine' : 'opp', true);
   bFire.hidden = !battle || !coarse; pb.hidden = true; liste.hidden = false; opp.sea.classList.toggle('aim', battle && my); aim(battle && my && target !== null && !o.board[target] ? target : null); fleetList(1 - ben, o.sunk); api.sure(api.r.remainMs);
   api.soz(battle ? (my ? 'Ateş sırası sende' : `${api.ad(1 - ben)} nişan alıyor`) : 'Oyun bitti', last ? (battle ? shotText(last) : `${V.fired} atışta ${V.hits} isabet.`) : my ? 'Vurmak istediğin kareyi seç.' : 'Filon ateş altında.');
 }

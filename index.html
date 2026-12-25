@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Oyun Odası</title>
-<link rel="manifest" href="/manifest.webmanifest">
-<link rel="icon" href="/icon.png">
-<link rel="apple-touch-icon" href="/icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
 <meta name="theme-color" content="#0b3f86">
 <!-- Sayfa zaten koyu: tarayıcının (Samsung, Chrome) zorla koyu moduna gerek yok -->
 <meta name="color-scheme" content="dark">
@@ -14,28 +14,28 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Oyun Odası">
-<link rel="stylesheet" href="/ekran-stil.css?v=12182356">
+<link rel="stylesheet" href="ekran-stil.css?v=12251836">
+<link rel="stylesheet" href="ekran-gorsel.css?v=12251836">
 </head>
 <body>
-<div id="bg"><i></i><i></i></div>
+<div id="bg"><i></i><i></i><canvas id="sahne"></canvas></div>
 <main>
   <section id="home" hidden>
     <header><div id="hero"></div><h1>Oyun Odası</h1><p class="soft">Arkadaşlarınla ya da yapay zekâyla 14 oyun.</p></header>
     <form id="createForm" class="sheet stack">
       <label>Adın<input type="text" id="name" maxlength="16" autocomplete="nickname"></label>
-      <label class="check"><input type="checkbox" id="hidden"> Odam listede görünmesin, yalnızca kodla girilsin</label>
+      <label class="check" id="gizliSec"><input type="checkbox" id="hidden"> Odam listede görünmesin, yalnızca kodla girilsin</label>
       <button class="main wide">Oda kur ve oyun seç</button>
     </form>
     <div class="sheet stack">
       <h2>Odaya katıl</h2>
       <form id="joinForm" class="join"><input type="text" id="code" maxlength="4" placeholder="KOD" aria-label="Oda kodu" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="main">Katıl</button></form>
-      <h2>Açık odalar</h2>
-      <ul id="rooms"></ul><p id="noRooms" class="soft">Şu an açık oda yok.</p>
+      <div id="acikOdalar" class="stack"><h2>Açık odalar</h2><ul id="rooms"></ul><p id="noRooms" class="soft">Şu an açık oda yok.</p></div>
     </div>
   </section>
 
   <section id="lobby" hidden>
-    <div class="sheet oda"><div><small class="soft">Oda kodu</small><p id="lCode"></p></div><div class="row"><button class="main" id="copy">Bağlantıyı kopyala</button><button class="quiet leave">Çık</button></div><div id="lPeople"></div></div>
+    <div class="sheet oda"><div><small class="soft">Oda kodu</small><p id="lCode"></p></div><div class="row"><button class="main" id="copy">Bağlantıyı kopyala</button><button class="quiet leave">Çık</button></div><div id="lPeople"></div><p id="agDurum" hidden></p></div>
     <div id="pick"><h2 id="pickTitle"></h2><div id="gallery"></div></div>
     <div id="setup" class="sheet stack" hidden>
       <div class="baslik"><span id="sIcon" class="kare"></span><h2 id="sName"></h2><button class="quiet" id="sBack">Başka oyun</button></div>
@@ -63,13 +63,16 @@
 <div class="perde" id="rule" hidden><div class="kutu"><h2 id="rTitle"></h2><p id="rText"></p><button class="main" id="rClose">Tamam</button></div></div>
 <div class="perde" id="ask" hidden><div class="kutu"><h2 id="askTitle"></h2><div id="askBox"></div><button class="quiet" id="askNo">Vazgeç</button></div></div>
 <div id="toast" role="alert" hidden></div>
-<script src="/taslar.js?v=12182356"></script>
-<script src="/ekran-ortak.js?v=12182356"></script>
-<script src="/ekran-tahta.js?v=12182356"></script>
-<script src="/ekran-amiral.js?v=12182356"></script>
-<script src="/ekran-kart.js?v=12182356"></script>
-<script src="/ekran-tas.js?v=12182356"></script>
-<script src="/ekran-tapu.js?v=12182356"></script>
+<script src="taslar.js?v=12251836"></script>
+<script src="peerjs.min.js?v=12251836"></script>
+<script src="ekran-ag.js?v=12251836"></script>
+<script src="ekran-ortak.js?v=12251836"></script>
+<script src="ekran-sahne.js?v=12251836"></script>
+<script src="ekran-tahta.js?v=12251836"></script>
+<script src="ekran-amiral.js?v=12251836"></script>
+<script src="ekran-kart.js?v=12251836"></script>
+<script src="ekran-tas.js?v=12251836"></script>
+<script src="ekran-tapu.js?v=12251836"></script>
 <script>basla();</script>
 </body>
 </html>

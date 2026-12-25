@@ -1,0 +1,158 @@
+'use strict';
+/*
+ * Oda çekirdeği: oturumlar, odalar, sıra, süre ve botlar. Taşımadan habersizdir.
+ *   server.js : Node'da HTTP üzerinden
+ *   isci.js   : tarayıcıda Web Worker içinde (GitHub Pages, sunucusuz) aynı dosyayı kullanır
+ */
+const { Hata, need, rnd, range } = require('./ortak');
+const MOTOR = { ...require('./oyun-tahta'), ...require('./oyun-kart'), ...require('./oyun-tas'), ...require('./oyun-tapu') };
+const HARF = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+const jeton = (n) => { let s = ''; for (let i = 0; i < n + 6; i++) s += HARF[rnd(62)]; return s; };
+
+module.exports = function Merkez({ GRACE_MS = 90_000, HIZ = 1 } = {}) { // GRACE_MS: kopan oyuncunun koltuğunu tutma süresi
+const MAX_SESSIONS = 500, MAX_KISI = 6;
+const AWAY_AFTER = 3;                // bu kadar sırayı üst üste kaçıranın yerine bot oynar, dönünce bırakır
+const SURELER = [0, 30, 60, 120];
+const CODE_CHARS = 'ABCDEFGHJKLMNPRSTUVYZ23456789';
+const BOT_AD = ['Bot Ada', 'Bot Can', 'Bot Ece', 'Bot Kaan', 'Bot Mira', 'Bot Ozan'];
+// Oyun başına izin verilen ayarlar; istemciden gelen başka değer yok sayılır
+const el = { el: [1, 3, 5, 7, 11] }, AYAR = {
+  xox: { buyuk: [false, true] }, amiral: { temas: [false, true], tekrar: [false, true] }, okcu: { ruzgar: [true, false], gez: [false, true] }, tapu: { tur: [30, 20, 50, 0] },
+  batak: el, batak3: { ...el, gomme: [false, true] }, rus: el, pisti: el, pis7: el, okey: el, okey101: { ...el, katlamali: [false, true] },
+};
+
+const sessions = new Map(), rooms = new Map();
+const cleanName = (n) => String(n ?? '').replace(/[\p{C}]/gu, '').trim().slice(0, 16);
+
+function newSession() {
+  need(sessions.size < MAX_SESSIONS, 'Sunucu dolu, biraz sonra tekrar dene.');
+  const s = { token: jeton(18), name: '', room: null, res: null, grace: null }; // res: görünümü istemciye ulaştıran fonksiyon
+  sessions.set(s.token, s); startGrace(s); return s;
+}
+function startGrace(s) { clearTimeout(s.grace); s.grace = setTimeout(() => { if (s.res) return; try { leave(s, 'koptu'); } catch (e) { console.error('ayrılma hatası', e && e.stack); } sessions.delete(s.token); }, GRACE_MS); }
+function newCode() { for (;;) { const c = range(4).map(() => CODE_CHARS[rnd(CODE_CHARS.length)]).join(''); if (!rooms.has(c)) return c; } }
+
+/* ---------- Oda ---------- */
+const seatOf = (room, s) => (room.seats ? room.seats.findIndex((k) => k.s === s) : -1);
+const fits = (id, n) => n >= MOTOR[id].min && n <= MOTOR[id].max;
+function setGame(room, id, n) {
+  const E = MOTOR[id]; room.game = id; room.n = Math.max(E.min, Math.min(E.max, Math.max(n || 2, room.people.length)));
+  room.opts = {}; for (const k in AYAR[id] || {}) room.opts[k] = AYAR[id][k][0];
+}
+function start(room) {
+  const E = MOTOR[room.game]; need(E, 'Önce bir oyun seç.'); need(room.people.length <= room.n, `Bu oyun ${room.n} kişi için ayarlı, odada ${room.people.length} kişi var.`);
+  let b = 0; const used = new Set(room.people.map((p) => p.s.name));
+  room.seats = room.people.map((p) => ({ s: p.s, name: p.s.name, bot: false, away: false, missed: 0 }));
+  while (room.seats.length < room.n) { while (used.has(BOT_AD[b % 6])) b++; room.seats.push({ s: null, name: BOT_AD[b++ % 6], bot: true, away: false, missed: 0 }); }
+  room.round = (room.round || 0) + 1; room.G = E.create(room.n, room.opts, room.round === 1 ? rnd(room.n) : room.round % room.n);
+  room.phase = 'game'; room.gid = jeton(6); room.sonuc = null; room.err = 0; sched(room); pushRoom(room); pushLobby();
+}
+// Her hamleden sonra: süreyi, bot düşünme payını ve bekleme adımını yeniden kur
+function sched(room) {
+  const G = room.G, now = Date.now(), a = (G.anim || 0) / HIZ; G.anim = 0; room.a = a;
+  if (G.over) { room.phase = 'over'; room.stepAt = room.deadline = 0; room.sonuc = G.over; for (const i of G.over.win) { const p = room.people.find((q) => q.s === room.seats[i].s); if (p) p.wins++; } return; }
+  if (G.pause) { room.stepAt = now + a + G.pause / HIZ; room.deadline = 0; return; }
+  room.stepAt = 0; room.botAt = now + a + (650 + rnd(750)) / HIZ * (room.game === 'tapu' ? .55 : 1); // Tapu'da bir tur çok hamle: botlar bekletmesin
+  const hazirlik = G.ph === 'placing' ? 2 : 1; room.deadline = room.turnSec ? now + a + room.turnSec * 1000 * hazirlik : 0;
+}
+function play(room, seat, move) { MOTOR[room.game].act(room.G, seat, move); room.err = 0; sched(room); pushRoom(room); }
+function botPlay(room, seat) {
+  try { play(room, seat, MOTOR[room.game].bot(room.G, seat, room.seats[seat].bot ? room.level : 1)); } catch (e) { // beklenmez; kilitlenmesin
+    console.error('bot hatası', room.game, e.message); if (++room.err > 10) { room.G.over = { win: [], text: 'Beklenmeyen bir hata oldu, oyun iptal edildi.' }; sched(room); pushRoom(room); } else room.botAt = Date.now() + 300;
+  }
+}
+let sonTick = Date.now();
+function tick() {
+  const now = Date.now(), ara = now - sonTick; sonTick = now;
+  // Kurucunun telefonu arka planda donduysa geçen zaman kimsenin süresinden yenmesin
+  if (ara > 3000) for (const r of rooms.values()) for (const k of ['deadline', 'botAt', 'stepAt']) if (r[k]) r[k] += ara;
+  for (const room of rooms.values()) try {
+    if (room.phase !== 'game') continue; const G = room.G, E = MOTOR[room.game];
+    if (room.stepAt) { if (now >= room.stepAt) { G.pause = 0; E.step(G); sched(room); pushRoom(room); } continue; }
+    const T = E.turn(G), b = now >= room.botAt ? T.find((i) => room.seats[i].bot || room.seats[i].away) : undefined;
+    if (b !== undefined) { botPlay(room, b); continue; }
+    if (room.deadline && now >= room.deadline) for (const i of T) { const k = room.seats[i]; if (k.bot || k.away || room.phase !== 'game') continue; if (++k.missed >= AWAY_AFTER) k.away = true; botPlay(room, i); }
+  } catch (e) { odaHata(room, e); }
+}
+// Bir odadaki hata bütün sunucuyu düşürmesin: o oyunu kapat, diğerleri sürsün
+function odaHata(room, e) {
+  console.error('oda hatası', room.code, room.game, e && e.stack);
+  try { if (room.G) { room.G.over = { win: [], text: 'Beklenmeyen bir hata oldu, oyun durduruldu.' }; room.G.pause = 0; room.stepAt = 0; } room.phase = 'over'; room.sonuc = room.G ? room.G.over : null; pushRoom(room); } catch { rooms.delete(room.code); }
+}
+function leave(s, why) {
+  const room = s.room; if (!room) return; s.room = null; room.people = room.people.filter((p) => p.s !== s);
+  if (!room.people.length) { rooms.delete(room.code); return pushLobby(); }
+  if (room.host === s) room.host = room.people[0].s;
+  const i = seatOf(room, s);
+  if (i >= 0 && room.phase === 'game') {
+    const k = room.seats[i]; k.s = null;
+    if (room.seats.length === 2 && room.seats[1 - i].s) { room.G.over = { win: [1 - i], text: why === 'koptu' ? 'Rakibin bağlantısı geri gelmedi.' : 'Rakip oyundan çıktı.' }; room.G.pause = 0; sched(room); } else { k.bot = true; k.name += ' (bot)'; room.botAt = Date.now() + 1200; } // kalanlar oyuna devam eder
+  } else if (i >= 0) room.seats[i].s = null;
+  room.notice = `${s.name} odadan ayrıldı.`; pushRoom(room); pushLobby();
+}
+
+/* ---------- Görünüm ---------- */
+const roomList = () => [...rooms.values()].filter((r) => r.phase !== 'game' && !r.hidden && r.people.length < MAX_KISI).map((r) => ({ code: r.code, host: r.host.name, game: r.game, kisi: r.people.length }));
+function viewFor(s) {
+  const r = s.room; if (!r) return { rooms: roomList() };
+  const seat = seatOf(r, s), E = MOTOR[r.game], oyun = r.phase !== 'lobby' && r.G && seat >= 0; // oyun bitince gelen kişi oda ekranını görür
+  return { room: {
+    code: r.code, phase: oyun ? r.phase : 'lobby', host: r.host === s, hostName: r.host.name, game: r.game, n: r.n, level: r.level, turnSec: r.turnSec, opts: r.opts, notice: r.notice || null, gid: r.gid,
+    people: r.people.map((p) => ({ name: p.s.name, me: p.s === s, online: !!p.s.res, wins: p.wins })),
+    ...(oyun ? { seat, seats: r.seats.map((k) => ({ name: k.name, bot: k.bot, away: k.away, gitti: !k.bot && !k.s, online: k.bot || !!(k.s && k.s.res) })), turn: r.G.over || r.G.pause ? [] : E.turn(r.G), remainMs: r.deadline ? Math.max(0, r.deadline - Date.now()) : null, sum: r.G.sum || null, sonuc: r.sonuc, anim: r.a, g: E.view(r.G, seat) } : {}),
+  } };
+}
+function push(s) { if (!s.res) return; try { s.res(viewFor(s)); } catch (e) { console.error('gönderim hatası', s.room && s.room.game, e && e.message); } }
+function pushRoom(room) { for (const p of room.people) push(p.s); room.notice = null; }
+function pushLobby() { for (const s of sessions.values()) if (!s.room) push(s); }
+
+/* ---------- Komutlar ---------- */
+const hostRoom = (s) => { need(s.room, 'Bir odada değilsin.'); need(s.room.host === s, 'Bunu yalnızca odayı kuran yapabilir.'); return s.room; };
+const actions = {
+  create(s, m) {
+    need(!s.room, 'Zaten bir odadasın.'); s.name = cleanName(m.name); need(s.name, 'Önce adını yaz.');
+    const room = { code: newCode(), host: s, people: [{ s, wins: 0 }], hidden: m.hidden === true, phase: 'lobby', game: null, n: 2, level: 1, turnSec: 60, opts: {}, seats: null, G: null, round: 0 };
+    rooms.set(room.code, room); s.room = room; pushRoom(room); pushLobby();
+  },
+  join(s, m) {
+    need(!s.room, 'Zaten bir odadasın.'); s.name = cleanName(m.name); need(s.name, 'Önce adını yaz.');
+    const room = rooms.get(String(m.code ?? '').trim().toUpperCase()); need(room, 'Bu kodla bir oda yok. Kodu kontrol et.'); need(room.phase !== 'game', 'Bu odada oyun sürüyor, bitince girebilirsin.'); need(room.people.length < MAX_KISI, 'Bu oda dolu.');
+    const ad = s.name; let k = 2; while (room.people.some((p) => p.s.name === s.name)) s.name = `${ad.slice(0, 13)} ${k++}`;
+    room.people.push({ s, wins: 0 }); s.room = room; if (room.game) room.n = Math.max(room.n, Math.min(MOTOR[room.game].max, room.people.length)); room.notice = `${s.name} odaya katıldı.`; pushRoom(room); pushLobby();
+  },
+  config(s, m) { // oyun, kişi sayısı, zorluk, süre, oyuna özel ayarlar
+    const r = hostRoom(s); need(r.phase !== 'game', 'Oyun sürerken ayar değişmez.');
+    if (m.game !== undefined) { if (m.game === null) r.game = null; else { need(Object.hasOwn(MOTOR, m.game), 'Böyle bir oyun yok.'); need(r.people.length <= MOTOR[m.game].max, `Bu oyun en çok ${MOTOR[m.game].max} kişilik, odada ${r.people.length} kişi var.`); setGame(r, m.game, r.n); } r.phase = 'lobby'; }
+    if (m.n !== undefined) { need(r.game && Number.isInteger(m.n) && fits(r.game, m.n) && m.n >= r.people.length, 'Bu kişi sayısı olmaz.'); r.n = m.n; }
+    if ([0, 1, 2].includes(m.level)) r.level = m.level; if (SURELER.includes(m.turnSec)) r.turnSec = m.turnSec;
+    if (m.opt && r.game && AYAR[r.game] && Object.hasOwn(AYAR[r.game], m.opt) && AYAR[r.game][m.opt].includes(m.val)) r.opts[m.opt] = m.val;
+    pushRoom(r); pushLobby();
+  },
+  start(s) { const r = hostRoom(s); need(r.phase !== 'game', 'Oyun zaten başladı.'); start(r); },
+  move(s, m) {
+    const r = s.room; need(r && r.phase === 'game', 'Şu an oyun yok.'); const i = seatOf(r, s); need(i >= 0, 'Bu oyunda koltuğun yok.');
+    const k = r.seats[i]; if (k.away) { k.away = false; k.missed = 0; }
+    need(!r.G.pause && MOTOR[r.game].turn(r.G).includes(i), 'Sıra sende değil.'); need(m.m && typeof m.m === 'object', 'Bozuk hamle.'); k.missed = 0; play(r, i, m.m);
+  },
+  back(s) { const r = s.room, i = r ? seatOf(r, s) : -1; if (i >= 0 && r.seats[i].away) { r.seats[i].away = false; r.seats[i].missed = 0; pushRoom(r); } },
+  leave(s) { leave(s, 'ayrıldı'); push(s); },
+};
+
+/* ---------- Taşıma katmanının kullandığı arayüz ---------- */
+function komut(m) { // -> {kod, cevap}
+  try {
+    need(m && typeof m === 'object', 'Bozuk istek.');
+    if (m.type === 'yokla') return { kod: 200, cevap: { sunucu: true } }; // istemci: "bu sayfanın sunucusu var mı?"
+    if (m.type === 'hello') { const s = sessions.get(m.token) || newSession(); return { kod: 200, cevap: { token: s.token } }; }
+    const s = sessions.get(m.token); if (!s) return { kod: 401, cevap: { error: 'Oturum düştü, yeniden bağlanılıyor.' } };
+    need(Object.hasOwn(actions, m.type), 'Bilinmeyen komut.'); actions[m.type](s, m); return { kod: 200, cevap: { ok: true } };
+  } catch (e) { if (e instanceof Hata) return { kod: 400, cevap: { error: e.message } }; console.error(e); return { kod: 500, cevap: { error: 'Sunucu hatası.' } }; }
+}
+// Oturuma canlı akış bağla. Dönen fonksiyon bağı koparır; eski akış varsa eskiKapat çağrılır.
+function bagla(token, ulastir, degisti) {
+  const s = sessions.get(token); if (!s) return null; if (s.degisti) s.degisti();
+  clearTimeout(s.grace); s.res = ulastir; s.degisti = degisti; if (s.room) pushRoom(s.room); else push(s);
+  return () => { if (s.res !== ulastir) return; s.res = null; s.degisti = null; startGrace(s); if (s.room) pushRoom(s.room); };
+}
+return { komut, bagla, tick, odaSayisi: () => rooms.size };
+};

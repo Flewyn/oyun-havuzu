@@ -15,26 +15,34 @@ const loc = () => localStorage, ses = () => (coarse ? localStorage : sessionStor
 
 let token = null, lan = null, port = '', es = null, room = null, cur = null, deadline = null;
 
-/* ---------- Sunucu bağlantısı ---------- */
+/* ---------- Bağlantı (ayrıntısı ekran-ag.js'te) ---------- */
 async function post(body) {
-  const r = await fetch('/api', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, ...body }) }), j = await r.json();
-  if (r.status === 401) { connect(); throw new Error(j.error); } if (!r.ok) throw new Error(j.error); return j;
+  try { const j = await Ag.komut({ token, ...body }); $('toast').dataset.ag && ($('toast').hidden = true, delete $('toast').dataset.ag); return j; } catch (e) { if (e.oturum) connect(); throw e; }
 }
 const send = (type, extra) => post({ type, ...extra }).then(() => true, (e) => { toast(e instanceof TypeError ? 'Sunucuya ulaşılamıyor. Ağ bağlantını kontrol et.' : e.message); return false; });
-let connId = 0;
+const konukKayit = { oku() { try { const k = JSON.parse(store.get(ses, 'ab-konuk')); return k && Date.now() - k.an < 9e5 ? k : null; } catch { return null; } }, yaz(k) { store.set(ses, 'ab-konuk', k ? JSON.stringify({ ...k, an: Date.now() }) : ''); } };
+let connId = 0, konukKod = null;
 async function connect() {
-  const id = ++connId; if (es) es.close();
+  const id = ++connId, konuk = Ag.kip === 'konuk', tekrar = (ms) => setTimeout(() => id === connId && connect(), ms);
   try {
-    const h = await post({ type: 'hello', token: token || store.get(ses, 'ab-token') }); if (id !== connId) return;
-    token = h.token; lan = h.lan; port = h.port; store.set(ses, 'ab-token', token);
-  } catch { toast('Sunucuya ulaşılamıyor, yeniden deneniyor.'); return setTimeout(() => id === connId && connect(), 2000); }
-  es = new EventSource('/events?t=' + encodeURIComponent(token)); es.onmessage = (e) => render(JSON.parse(e.data));
-  es.addEventListener('replaced', () => { es.close(); toast('Oyun başka bir sekmede açıldı. Buradan devam etmek için sayfayı yenile.', true); });
-  es.onerror = () => { if (id === connId && es.readyState === 2) setTimeout(() => id === connId && connect(), 1500); };
+    if (konuk) await Ag.konukOl(konukKod); if (id !== connId) return;
+    const h = await post({ type: 'hello', token: token || (konuk ? null : store.get(ses, 'ab-token')) }); if (id !== connId) return;
+    token = h.token; if (h.lan !== undefined) { lan = h.lan; port = h.port; } if (konuk) konukKayit.yaz({ kod: konukKod, token }); else store.set(ses, 'ab-token', token);
+  } catch (e) { if (id !== connId) return; toast(konuk ? 'Kurucunun telefonu bekleniyor, yeniden deneniyor.' : 'Sunucuya ulaşılamıyor, yeniden deneniyor.', true); $('toast').dataset.ag = 1; return tekrar(konuk ? 3000 : 2000); }
+  Ag.akis(token, { degisti: () => toast('Oyun başka bir sekmede açıldı. Buradan devam etmek için sayfayı yenile.', true), koptu: () => tekrar(1500) });
 }
+Ag.yenidenBaglan = () => connect();
+// Sunucusuz kipte katılma: önce kurucunun telefonuna bağlan, sonra odaya gir
+async function konukKatil(kod) {
+  const eski = token; kod = kod.trim().toUpperCase(); toast('Kurucunun telefonuna bağlanılıyor…', true); token = null; konukKod = kod;
+  try { await Ag.konukOl(kod); const h = await post({ type: 'hello', token: null }); token = h.token; await post({ type: 'join', name: getName(), code: kod }); konukKayit.yaz({ kod, token }); Ag.akis(token, {}); $('toast').hidden = true; return true; } catch (e) { toast(e.message); konukBitir(eski); return false; }
+}
+function konukBitir(t = null) { konukKayit.yaz(null); konukKod = null; Ag.konukBirak(); token = t; connect(); }
+function agDurum(d) { const e = $('agDurum'); e.dataset.d = d; e.textContent = { acik: 'Oda açık: arkadaşların kodla ya da bağlantıyla girebilir. Oda bu telefonda çalışıyor, bu sayfa açık kalmalı.', aciliyor: 'Oda arkadaşlarına açılıyor…', cevrimdisi: 'İnternet yok: yapay zekâyla oynayabilirsin.', koptu: '' }[d]; if (d === 'koptu') { toast('Kurucuyla bağlantı koptu, yeniden bağlanılıyor.', true); $('toast').dataset.ag = 1; } }
 // Telefon arka plandaki sayfayı dondurur, akış sessizce ölebilir: öne gelince yeniden bağlan
 let hiddenAt = 0;
-document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); else { if (hiddenAt && Date.now() - hiddenAt > 2000) connect(); keepAwake(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); else { if (hiddenAt && Date.now() - hiddenAt > 2000) { if (Ag.kip === 'sunucu') connect(); else Ag.uyan(); } keepAwake(); } });
+addEventListener('beforeunload', (e) => { if (Ag.kip === 'kurucu' && room && (room.phase === 'game' || Ag.konukSayisi())) e.preventDefault(); });
 let wake = null;
 async function keepAwake() {
   const want = room && room.phase === 'game';
@@ -176,11 +184,13 @@ const ikon = (id) => svg('0 0 64 64', KATALOG[id].ic);
 
 /* ---------- Ekran yönetimi ---------- */
 function render(st) {
+  if (Ag.kip === 'konuk' && !st.room && room) { toast('Odadan çıktın.'); konukBitir(); }
+  if (Ag.kip === 'kurucu') { if (st.room) Ag.kapiAc(st.room.code); else Ag.kapiKapat(); } $('agDurum').hidden = Ag.kip !== 'kurucu'; $('acikOdalar').hidden = $('gizliSec').hidden = Ag.sunucusuz;
   const had = room; room = st.room || null; if (room) room.at = performance.now(); keepAwake();
   const oyun = room && room.phase !== 'lobby';
   $('home').hidden = !!room; $('lobby').hidden = !room || oyun; $('game').hidden = !oyun;
   if (!oyun && cur) { cur.ui.bitir && cur.ui.bitir(); $('stage').replaceChildren(); cur = null; $('sum').hidden = true; }
-  if (!had !== !room) scrollTo(0, 0); if (!room) { deadline = null; tema('deniz'); document.title = 'Oyun Odası'; return renderHome(st.rooms); }
+  if (!had !== !room) scrollTo(0, 0); if (!room) { deadline = null; tema('deniz'); Sahne.ac('ev'); document.title = 'Oyun Odası'; return renderHome(st.rooms); }
   if (room.notice) toast(room.notice); if (!oyun) return renderLobby(); renderGame();
 }
 function renderHome(list) {
@@ -188,16 +198,16 @@ function renderHome(list) {
   $('rooms').replaceChildren(...list.map((r) => { const li = el('li'), d = el('div'); d.append(el('strong', '', r.host), el('small', '', `${r.game ? KATALOG[r.game].ad : 'Oyun seçiliyor'}, ${r.kisi} kişi`)); const b = btn('', 'Katıl', () => join(r.code)); b.setAttribute('aria-label', `${r.host} odasına katıl`); li.append(d, b); return li; }));
 }
 function segment(box, items, val, fn, kapali) { box.replaceChildren(...items.map(([v, t, off]) => { const b = btn('seg' + (v === val ? ' on' : ''), t, () => fn(v)); b.disabled = !!off || kapali; b.setAttribute('aria-pressed', v === val); return b; })); }
-function shareUrl() { const local = /^(localhost|127\.|\[::1\])/.test(location.hostname); return `${local && lan ? `http://${lan}:${port}` : location.origin}/?oda=${room.code}`; }
+function shareUrl() { const local = /^(localhost|127\.|\[::1\])/.test(location.hostname); return `${local && lan ? `http://${lan}:${port}/` : location.origin + location.pathname}?oda=${room.code}`; }
 function renderLobby() {
-  deadline = null; tema('deniz'); document.title = 'Oyun Odası'; const r = room, h = r.host, k = r.people.length;
+  deadline = null; tema('deniz'); Sahne.ac('ev'); document.title = 'Oyun Odası'; const r = room, h = r.host, k = r.people.length;
   $('lCode').textContent = r.code; $('lPeople').replaceChildren(...r.people.map((p, i) => { const c = el('span', 'kisi' + (p.online ? '' : ' off'), p.name + (p.me ? ' (sen)' : '') + (p.wins ? ` · ${p.wins} galibiyet` : '')); c.style.setProperty('--c', RENK[i]); return c; }));
   const sec = !r.game; $('pick').hidden = !sec; $('setup').hidden = sec;
   if (sec) {
     $('pickTitle').textContent = h ? 'Ne oynayalım?' : `${r.hostName} oyun seçiyor`;
-    $('gallery').replaceChildren(...TURLER.flatMap((t) => [el('h3', '', t), (() => { const d = el('div', 'tiles'); d.append(...Object.keys(KATALOG).filter((id) => KATALOG[id].tur === t).map((id) => { const g = KATALOG[id], b = btn('tile', '', () => send('config', { game: id })); b.style.setProperty('--t', g.renk); b.innerHTML = ikon(id); b.append(el('b', '', g.ad), el('small', '', g.kisi + ' kişi')); b.disabled = !h || k > aralik(id)[1]; b.dataset.id = id; return b; })); return d; })()])); return;
+    $('gallery').replaceChildren(...TURLER.flatMap((t) => [el('h3', '', t), (() => { const d = el('div', 'tiles'); d.append(...Object.keys(KATALOG).filter((id) => KATALOG[id].tur === t).map((id) => { const g = KATALOG[id], b = btn('tile', '', () => send('config', { game: id })); b.style.setProperty('--t', g.renk); b.style.backgroundImage = `url(${Sahne.karo(id)})`; b.innerHTML = ikon(id); b.append(el('b', '', g.ad), el('small', '', g.kisi + ' kişi')); b.disabled = !h || k > aralik(id)[1]; b.dataset.id = id; return b; })); return d; })()])); return;
   }
-  const g = KATALOG[r.game], [mn, mx] = aralik(r.game); $('sIcon').innerHTML = ikon(r.game); $('sIcon').style.setProperty('--t', g.renk); $('sName').textContent = g.ad; $('sRule').textContent = g.kural;
+  const g = KATALOG[r.game], [mn, mx] = aralik(r.game); $('sIcon').innerHTML = ikon(r.game); $('sIcon').style.setProperty('--t', g.renk); $('sIcon').style.backgroundImage = `url(${Sahne.karo(r.game)})`; $('sName').textContent = g.ad; $('sRule').textContent = g.kural;
   $('sBack').hidden = !h; $('nBox').hidden = mn === mx; segment($('nSeg'), Array.from({ length: mx - mn + 1 }, (_, i) => [mn + i, String(mn + i), mn + i < k]), r.n, (n) => send('config', { n }), !h);
   const bos = r.n - k; $('lvBox').hidden = bos <= 0; segment($('lvSeg'), SEVIYE.map((t, i) => [i, t]), r.level, (level) => send('config', { level }), !h);
   segment($('tSeg'), [[30, '30 sn'], [60, '60 sn'], [120, '2 dk'], [0, 'Süresiz']], r.turnSec, (turnSec) => send('config', { turnSec }), !h);
@@ -207,13 +217,13 @@ function renderLobby() {
 }
 const api = {
   get r() { return room; }, get seat() { return room.seat; }, get mine() { return room.turn.includes(room.seat); }, ad: (i) => (i === room.seat ? 'Sen' : room.seats[i].name), renk: (i) => RENK[i],
-  act: (m) => send('move', { m }), soz(h, d = '') { $('headline').textContent = h; $('detail').textContent = d; }, tema, sure(ms) { deadline = ms === null ? null : room.at + ms; },
+  act: (m) => send('move', { m }),  soz(h, d = '') { $('headline').textContent = h; $('detail').textContent = d; }, tema, sure(ms) { deadline = ms === null ? null : room.at + ms; },
   // Koltuğun bana göre yeri: 0 ben, 1 sağım (sıradaki), ... n-1 solum
   rel: (i) => (i - Math.max(0, room.seat) + room.n) % room.n,
 };
 let overFor = null, overT, sumT, siraKey = '';
 function renderGame() {
-  const r = room, E = EKRAN[r.game]; if (!cur || cur.gid !== r.gid) { if (cur && cur.ui.bitir) cur.ui.bitir(); $('stage').replaceChildren(); $('stage').className = 'st-' + r.game; $('over').hidden = true; $('sum').hidden = true; clearTimeout(overT); overFor = null; siraKey = ''; tema(E.tema); cur = { gid: r.gid, ui: E.kur($('stage'), api) }; scrollTo(0, 0); }
+  const r = room, E = EKRAN[r.game]; if (!cur || cur.gid !== r.gid) { if (cur && cur.ui.bitir) cur.ui.bitir(); $('stage').replaceChildren(); $('stage').className = 'st-' + r.game; $('over').hidden = true; $('sum').hidden = true; clearTimeout(overT); overFor = null; siraKey = ''; tema(E.tema); const ilkel = r.phase === 'game' && !(r.g.no > 1 || r.g.shotNo); Sahne.ac(r.game); if (ilkel) Sahne.giris(r.game); cur = { gid: r.gid, ui: E.kur($('stage'), api) }; scrollTo(0, 0); }
   $('gName').textContent = KATALOG[r.game].ad; const n = r.seats.length;
   $('chips').style.setProperty('--n', n > 4 ? 3 : n); $('chips').replaceChildren(...r.seats.map((k, i) => { const c = el('div', 'chip' + (r.turn.includes(i) ? ' on' : '') + (k.online ? '' : ' off')); c.style.setProperty('--c', RENK[i]); const x = cur.ui.ek ? cur.ui.ek(i, r.g, r) : ''; c.append(el('b', '', i === r.seat ? 'Sen' : k.name)); const s = el('small', '', k.online ? x : k.gitti ? 'ayrıldı' : 'bağlantı koptu'); if (x instanceof Node && k.online) s.replaceChildren(x); c.append(s); c.dataset.i = i; return c; }));
   const my = api.mine, away = r.seat >= 0 && r.seats[r.seat].away; $('away').hidden = !away || r.phase !== 'game';
@@ -238,12 +248,12 @@ setInterval(() => { const c = $('clock'); c.hidden = deadline === null; if (dead
 
 /* ---------- Düğmeler ---------- */
 const getName = () => { const n = $('name').value.trim(); if (!n) { toast('Önce adını yaz.'); $('name').focus(); return null; } store.set(loc, 'ab-name', n); return n; };
-const join = (code) => { const name = getName(); if (name) return send('join', { name, code }); };
+const join = (code) => { const name = getName(); if (name) return Ag.sunucusuz ? konukKatil(code) : send('join', { name, code }); };
 $('createForm').onsubmit = (e) => { e.preventDefault(); const name = getName(); if (name) send('create', { name, hidden: $('hidden').checked }); };
 $('joinForm').onsubmit = (e) => { e.preventDefault(); if ($('code').value.trim()) join($('code').value); else $('code').focus(); };
 $('go').onclick = () => send('start'); $('sBack').onclick = () => send('config', { game: null }); $('oAgain').onclick = () => send('start'); $('oOther').onclick = () => send('config', { game: null }); $('away').querySelector('button').onclick = () => send('back');
 $('rules').onclick = () => { $('rTitle').textContent = KATALOG[room.game].ad; $('rText').textContent = KATALOG[room.game].kural; $('rule').hidden = false; }; $('rClose').onclick = () => { $('rule').hidden = true; };
-document.querySelectorAll('.leave').forEach((b) => { b.onclick = () => { if (room.phase === 'game' && !confirm('Oyun sürüyor. Çıkmak istiyor musun?')) return; send('leave'); }; });
+document.querySelectorAll('.leave').forEach((b) => { b.onclick = async () => { if (room.phase === 'game' && !confirm('Oyun sürüyor. Çıkmak istiyor musun?')) return; if (Ag.kip === 'konuk') { const g = await send('leave'); if (!g) { room = null; konukBitir(); } } else send('leave'); }; });
 if (navigator.share) $('copy').textContent = 'Davet et';
 $('copy').onclick = async () => {
   const t = shareUrl(); if (navigator.share) { try { return await navigator.share({ title: 'Oyun Odası', text: `Gel oynayalım. Oda kodu: ${room.code}`, url: t }); } catch (e) { if (e.name === 'AbortError') return; } }
@@ -254,7 +264,13 @@ $('copy').onclick = async () => {
 function sor(baslik, secenek, fn, iptal) { $('askTitle').textContent = baslik; $('askBox').replaceChildren(...secenek.map(([v, t, cls, html]) => { const b = btn('secim ' + (cls || ''), t || '', () => { $('ask').hidden = true; fn(v); }); if (html) { b.innerHTML = html; b.setAttribute('aria-label', t); } return b; })); $('askNo').hidden = !iptal; $('ask').hidden = false; }
 $('askNo').onclick = () => { $('ask').hidden = true; };
 function basla() {
-  $('hidden').checked = location.protocol === 'https:'; $('name').value = store.get(loc, 'ab-name') || ''; $('hero').append(...['tapu', 'okey', 'batak', 'satranc', 'okcu'].map((id) => { const s = el('span'); s.style.setProperty('--t', KATALOG[id].renk); s.innerHTML = ikon(id); return s; }));
-  const inv = new URLSearchParams(location.search).get('oda'); if (inv) { $('code').value = inv.slice(0, 4).toUpperCase(); history.replaceState(null, '', '/'); }
-  connect().then(() => { if (inv) { if ($('name').value) join($('code').value); else { toast('Adını yazıp Katıl\'a bas.'); $('name').focus(); } } });
+  $('hidden').checked = location.protocol === 'https:'; Ag.kur(render, agDurum); $('name').value = store.get(loc, 'ab-name') || ''; $('hero').append(...['tapu', 'okey', 'batak', 'satranc', 'okcu'].map((id) => { const s = el('span'); s.style.setProperty('--t', KATALOG[id].renk); s.innerHTML = ikon(id); return s; }));
+  const inv = new URLSearchParams(location.search).get('oda'); if (inv) { $('code').value = inv.slice(0, 4).toUpperCase(); history.replaceState(null, '', location.pathname); }
+  const uyku = setTimeout(() => toast('Sunucu uyanıyor, bir dakika sürebilir…', true), 2500);
+  Ag.bul().then(async (kip) => {
+    clearTimeout(uyku); $('toast').hidden = true; const k = kip === 'kurucu' && konukKayit.oku(); // sayfası yenilenen konuk kaldığı masaya döner
+    if (k && (!inv || inv.toUpperCase() === k.kod)) { konukKod = k.kod; token = k.token; try { await Ag.konukOl(k.kod); return connect(); } catch { konukBitir(); } } else await connect();
+    if (inv) { if ($('name').value) join($('code').value); else { toast('Adını yazıp Katıl\'a bas.'); $('name').focus(); } }
+  });
+  if ('serviceWorker' in navigator && isSecureContext && !/[?&]es=/.test(location.search)) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
