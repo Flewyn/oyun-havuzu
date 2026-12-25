@@ -1,7 +1,7 @@
 'use strict';
 /* Web Worker: oda çekirdeğini ve botları telefonun içinde çalıştırır. Ayrı iş parçacığında olduğu için
  * satranç botu düşünürken ekran takılmaz. Dosyalar Node ile aynı; aşağıdaki küçük 'require' onları tarayıcıda yükler. */
-const surum = location.search, yuk = {}, DOS = ['ortak', 'taslar', 'oyun-tahta', 'oyun-kart', 'oyun-tas', 'oyun-tapu', 'oda'];
+const surum = location.search, yuk = {}, DOS = ['ortak', 'taslar', 'oyun-tahta', 'oyun-kart', 'oyun-tas', 'oyun-tapu', 'oyun-fizik', 'oyun-sozcuk', 'oyun-salon', 'oyun-basket', 'oda'];
 const kripto = { randomInt(a, b) { if (b === undefined) { b = a; a = 0; } const n = b - a, sn = Math.floor(2 ** 32 / n) * n, u = new Uint32Array(1); do crypto.getRandomValues(u); while (u[0] >= sn); return a + u[0] % n; } }; // sınır üstünü atmak yanlılığı önler
 const mod = {}, kaynak = {};
 function iste(ad) { ad = ad.replace('./', ''); if (ad === 'crypto') return kripto; if (!mod[ad]) { const m = { exports: {} }; new Function('module', 'exports', 'require', kaynak[ad] + '\n//# sourceURL=' + ad + '.js')(m, m.exports, iste); mod[ad] = m.exports; } return mod[ad]; }

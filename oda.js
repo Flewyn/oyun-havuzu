@@ -5,7 +5,7 @@
  *   isci.js   : tarayıcıda Web Worker içinde (GitHub Pages, sunucusuz) aynı dosyayı kullanır
  */
 const { Hata, need, rnd, range } = require('./ortak');
-const MOTOR = { ...require('./oyun-tahta'), ...require('./oyun-kart'), ...require('./oyun-tas'), ...require('./oyun-tapu') };
+const MOTOR = { ...require('./oyun-tahta'), ...require('./oyun-kart'), ...require('./oyun-tas'), ...require('./oyun-tapu'), ...require('./oyun-salon'), ...require('./oyun-basket') };
 const HARF = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 const jeton = (n) => { let s = ''; for (let i = 0; i < n + 6; i++) s += HARF[rnd(62)]; return s; };
 
@@ -17,7 +17,8 @@ const CODE_CHARS = 'ABCDEFGHJKLMNPRSTUVYZ23456789';
 const BOT_AD = ['Bot Ada', 'Bot Can', 'Bot Ece', 'Bot Kaan', 'Bot Mira', 'Bot Ozan'];
 // Oyun başına izin verilen ayarlar; istemciden gelen başka değer yok sayılır
 const el = { el: [1, 3, 5, 7, 11] }, AYAR = {
-  xox: { buyuk: [false, true] }, amiral: { temas: [false, true], tekrar: [false, true] }, okcu: { ruzgar: [true, false], gez: [false, true] }, tapu: { tur: [30, 20, 50, 0] },
+  xox: { buyuk: [false, true] }, amiral: { temas: [false, true], tekrar: [false, true] }, okcu: { ruzgar: [true, false], gez: [false, true] }, tapu: { tur: [30, 20, 50, 0] }, tank: { ruzgar: [true, false] }, basket: { harf: [4, 3, 6], siki: [false, true] }, bilardo: { top: [4, 7] }, tavla: { el: [1, 3, 5, 7] },
+
   batak: el, batak3: { ...el, gomme: [false, true] }, rus: el, pisti: el, pis7: el, okey: el, okey101: { ...el, katlamali: [false, true] },
 };
 
