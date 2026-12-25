@@ -60,7 +60,7 @@ for (const id of ['batak', 'batak3', 'rus']) EKRAN[id] = { tema: 'cuha', kur: ba
 EKRAN.pisti = {
   tema: 'cuha',
   kur(kok, api) {
-    const T = kartMasa(kok, api); let no = -1;
+    const T = kartMasa(kok, api), giz = el('div', 'gizli'); kok.append(giz); let no = -1, gk = '';
     return {
       kendi: true, ek: (i, g) => `${g.say[i]} kart` + (g.pi[i] ? ` +${g.pi[i]} pişti` : '') + (g.eller > 1 ? `, ${g.total[i]}p` : ''),
       guncelle(g) {
@@ -68,6 +68,7 @@ EKRAN.pisti = {
         g.pile.forEach((c, i) => { const k = kart(c, 'yigin'), son = i === g.pile.length - 1; k.style.setProperty('--x', (i - (g.pile.length - 1) / 2) * 20 + 'px'); k.style.setProperty('--r', [-7, 4, -3, 6][(g.pileN - g.pile.length + i) % 4] + 'deg'); if (son && yeni && g.lastBy !== undefined) { const [x, y] = T.yon(g.lastBy); k.style.setProperty('--fx', x * 190 + 'px'); k.style.setProperty('--fy', y * 190 + 'px'); k.classList.add('gel'); sfx.kart(); } O.append(k); });
         const d = el('div', 'deste kose'); if (g.stok) d.append(kart(-1), el('b', '', g.stok + ' kart')); O.append(d, el('div', 'rozet', g.pileN ? `Yerde ${g.pileN} kart` : 'Yer boş'));
         if (g.cap) { if (g.cap.pisti) { O.append(el('div', 'bagir', 'PİŞTİ!')); if (yeni) { sfx.kazan(); const r = O.getBoundingClientRect(); fx.konfeti(r.left + r.width / 2, r.top + r.height / 2); } } else if (yeni) sfx.para(); }
+        const k = g.gizli ? g.gizli.join() : ''; if (k !== gk) { gk = k; giz.replaceChildren(); if (g.gizli) { giz.append(el('b', '', 'Aldığın kapalı kartlar'), ...g.gizli.map((c) => kart(c, 'don'))); sfx.kart(); } }
         T.elCiz({ cards: g.hand || [], legal: api.mine ? g.hand : null, oyna: (c) => api.act({ card: c }) }); no = g.no;
         api.soz(g.cap ? `${api.ad(g.cap.by)} ${g.cap.by === api.seat ? 'topladın' : 'topladı'}` : api.mine ? 'Sıra sende' : `${api.ad(g.t)} oynuyor`, api.mine ? ipucu() : '');
       },

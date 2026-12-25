@@ -17,7 +17,7 @@ const CODE_CHARS = 'ABCDEFGHJKLMNPRSTUVYZ23456789';
 const BOT_AD = ['Bot Ada', 'Bot Can', 'Bot Ece', 'Bot Kaan', 'Bot Mira', 'Bot Ozan'];
 // Oyun başına izin verilen ayarlar; istemciden gelen başka değer yok sayılır
 const el = { el: [1, 3, 5, 7, 11] }, AYAR = {
-  xox: { buyuk: [false, true] }, amiral: { temas: [false, true], tekrar: [false, true] }, okcu: { ruzgar: [true, false], gez: [false, true] }, tapu: { tur: [30, 20, 50, 0] }, tank: { ruzgar: [true, false] }, basket: { harf: [4, 3, 6], siki: [false, true] }, bilardo: { top: [4, 7] }, tavla: { el: [1, 3, 5, 7] },
+  xox: { buyuk: [false, true] }, amiral: { temas: [false, true], tekrar: [false, true] }, okcu: { ruzgar: [true, false], yuru: ['surekli', 'dugme', 'dur'] }, tapu: { tur: [30, 20, 50, 0] }, tank: { ruzgar: [true, false] }, basket: { harf: [4, 3, 6], siki: [false, true] }, bilardo: { top: [4, 7] }, tavla: { el: [1, 3, 5, 7] },
 
   batak: el, batak3: { ...el, gomme: [false, true] }, rus: el, pisti: el, pis7: el, okey: el, okey101: { ...el, katlamali: [false, true] },
 };
@@ -50,7 +50,7 @@ function start(room) {
 }
 // Her hamleden sonra: süreyi, bot düşünme payını ve bekleme adımını yeniden kur
 function sched(room) {
-  const G = room.G, now = Date.now(), a = (G.anim || 0) / HIZ; G.anim = 0; room.a = a;
+  const G = room.G, now = Date.now(), a = (G.anim || 0) / HIZ; G.anim = 0; room.a = a; room.nis = null;
   if (G.over) { room.phase = 'over'; room.stepAt = room.deadline = 0; room.sonuc = G.over; for (const i of G.over.win) { const p = room.people.find((q) => q.s === room.seats[i].s); if (p) p.wins++; } return; }
   if (G.pause) { room.stepAt = now + a + G.pause / HIZ; room.deadline = 0; return; }
   room.stepAt = 0; room.botAt = now + a + (650 + rnd(750)) / HIZ * (room.game === 'tapu' ? .55 : 1); // Tapu'da bir tur çok hamle: botlar bekletmesin
@@ -58,9 +58,18 @@ function sched(room) {
 }
 function play(room, seat, move) { MOTOR[room.game].act(room.G, seat, move); room.err = 0; sched(room); pushRoom(room); }
 function botPlay(room, seat) {
+  const D = MOTOR[room.game].sureDoldu; // süresi dolan insanın yerine: motor özel bir hamle istiyorsa (ör. pas) o, yoksa bot
+  if (D && !room.seats[seat].bot) { try { return play(room, seat, D(room.G, seat)); } catch (e) { console.error('süre hatası', room.game, e.message); } }
   try { play(room, seat, MOTOR[room.game].bot(room.G, seat, room.seats[seat].bot ? room.level : 1)); } catch (e) { // beklenmez; kilitlenmesin
     console.error('bot hatası', room.game, e.message); if (++room.err > 10) { room.G.over = { win: [], text: 'Beklenmeyen bir hata oldu, oyun iptal edildi.' }; sched(room); pushRoom(room); } else room.botAt = Date.now() + 300;
   }
+}
+// Canlı kanal: nişan alma, yürüme, taş seçme gibi henüz hamle olmayan hareketler. Durumu değiştirmez, yalnızca gösterilir
+function yay(room, s, d, haric) { const v = { canli: { s, d, gid: room.gid } }; for (const p of room.people) if (p.s !== haric && p.s.res) try { p.s.res(v); } catch {} }
+// Bot da insan gibi önce nişan alır, sonra oynar: hamle hazır, süre dolana kadar ara görüntüler yayılır
+function botNisan(room, i, now) {
+  const E = MOTOR[room.game], G = room.G, lv = room.seats[i].bot ? room.level : 1; let q = room.nis; if (!q || q.i !== i) { let m; try { m = E.bot(G, i, lv); } catch { return true; } q = room.nis = { i, m, t0: now, s: (E.nisanMs ? E.nisanMs(G, m) : 0) / HIZ }; if (!q.s) return true; }
+  const f = Math.min(1, (now - q.t0) / q.s), d = E.nisan(G, i, q.m, f); if (d) { if (E.canli) E.canli(G, i, d); yay(room, i, d); } if (now < q.t0 + q.s) return false; if (E.tazele) return true; const m = q.m; room.nis = null; try { play(room, i, m); return false; } catch { return true; }
 }
 let sonTick = Date.now();
 function tick() {
@@ -69,9 +78,10 @@ function tick() {
   if (ara > 3000) for (const r of rooms.values()) for (const k of ['deadline', 'botAt', 'stepAt']) if (r[k]) r[k] += ara;
   for (const room of rooms.values()) try {
     if (room.phase !== 'game') continue; const G = room.G, E = MOTOR[room.game];
+    if (E.adim && !G.over && E.adim(G, Math.min(.25, ara / 1000) * HIZ, (i) => room.seats[i].bot || room.seats[i].away)) yay(room, -1, E.anlik(G));
     if (room.stepAt) { if (now >= room.stepAt) { G.pause = 0; E.step(G); sched(room); pushRoom(room); } continue; }
     const T = E.turn(G), b = now >= room.botAt ? T.find((i) => room.seats[i].bot || room.seats[i].away) : undefined;
-    if (b !== undefined) { botPlay(room, b); continue; }
+    if (b !== undefined) { if (!E.nisan || (E.sureDoldu && !room.seats[b].bot) || botNisan(room, b, now)) botPlay(room, b); continue; }
     if (room.deadline && now >= room.deadline) for (const i of T) { const k = room.seats[i]; if (k.bot || k.away || room.phase !== 'game') continue; if (++k.missed >= AWAY_AFTER) k.away = true; botPlay(room, i); }
   } catch (e) { odaHata(room, e); }
 }
@@ -133,8 +143,9 @@ const actions = {
   move(s, m) {
     const r = s.room; need(r && r.phase === 'game', 'Şu an oyun yok.'); const i = seatOf(r, s); need(i >= 0, 'Bu oyunda koltuğun yok.');
     const k = r.seats[i]; if (k.away) { k.away = false; k.missed = 0; }
-    need(!r.G.pause && MOTOR[r.game].turn(r.G).includes(i), 'Sıra sende değil.'); need(m.m && typeof m.m === 'object', 'Bozuk hamle.'); k.missed = 0; play(r, i, m.m);
+    need(m.m && typeof m.m === 'object', 'Bozuk hamle.'); const E = MOTOR[r.game]; need(!r.G.pause && (E.turn(r.G).includes(i) || (E.disi && E.disi(r.G, i, m.m))), 'Sıra sende değil.'); k.missed = 0; play(r, i, m.m);
   },
+  canli(s, m) { const r = s.room, i = r && r.phase === 'game' ? seatOf(r, s) : -1, now = Date.now(); if (i < 0 || !m.d || typeof m.d !== 'object' || now - (s.can || 0) < 30) return; s.can = now; const E = MOTOR[r.game]; if (E.canli) E.canli(r.G, i, m.d); yay(r, i, m.d, s); },
   back(s) { const r = s.room, i = r ? seatOf(r, s) : -1; if (i >= 0 && r.seats[i].away) { r.seats[i].away = false; r.seats[i].missed = 0; pushRoom(r); } },
   leave(s) { leave(s, 'ayrıldı'); push(s); },
 };

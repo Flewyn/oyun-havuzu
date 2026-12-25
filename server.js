@@ -44,7 +44,7 @@ function handleFile(req, res, f) {
 }
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
-  if (url.pathname === '/saglik') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok ' + merkez.odaSayisi() + ' oda, surum 12251949'); }
+  if (url.pathname === '/saglik') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok ' + merkez.odaSayisi() + ' oda, surum 12252125'); }
   if (req.method === 'POST' && url.pathname === '/api') return handleApi(req, res);
   if (req.method === 'GET' && url.pathname === '/events') return handleEvents(req, res, url);
   if ((req.method === 'GET' || req.method === 'HEAD') && Object.hasOwn(DOSYA, url.pathname)) return handleFile(req, res, DOSYA[url.pathname]);

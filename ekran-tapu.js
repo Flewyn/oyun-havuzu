@@ -40,7 +40,7 @@ EKRAN.tapu = {
     function zarGoster(z, anim) { zar.forEach((k, i) => { const [x, y] = DON[z[i]]; if (anim) tur[i] += 2; k.style.transition = anim && !calm ? `transform ${1 + i * .15}s cubic-bezier(.2,.7,.2,1)` : 'none'; k.style.transform = `rotateX(${x + tur[i] * 360}deg) rotateY(${y + tur[i] * 360 * (i ? -1 : 1)}deg)`; }); }
     function kartGoster(d, x) { const k = el('div', 'tkart ' + (d === 'Fırsat' ? 'firsat' : 'kader')); k.append(el('b', '', d.toLocaleUpperCase('tr')), el('p', '', x)); bilgi.replaceChildren(k); const q = d === 'Fırsat' ? dF : dK; if (q) { q.classList.remove('cek'); void q.offsetWidth; q.classList.add('cek'); } }
     async function oynat(g) {
-      const id = ++seq, l = g.last, i = l.by; busy = true; isl.replaceChildren(); kapat(); b.classList.add('salla'); zk.classList.remove('bos'); sfx.zar(); zarGoster(l.zar, true); bilgi.replaceChildren(); await wait(1250); b.classList.remove('salla'); if (id !== seq) return; tok[i].classList.add('yuru');
+      const id = ++seq, l = g.last, i = l.by; busy = true; isl.replaceChildren(); if (!acikPencere || !acikPencere.dataset.takas) kapat(); b.classList.add('salla'); zk.classList.remove('bos'); sfx.zar(); zarGoster(l.zar, true); bilgi.replaceChildren(); await wait(1250); b.classList.remove('salla'); if (id !== seq) return; tok[i].classList.add('yuru');
       const ilk = l.yol[0]; if (ilk !== undefined) { let p = l.from; const n = (ilk - p + 40) % 40; for (let q = 0; q < n; q++) { p = (p + 1) % 40; koy(i, p); sfx.tik(q % 12); await wait(160); if (id !== seq) return; } }
       if (l.kart) { kartGoster(l.kart.d, l.kart.x); await wait(1500); if (id !== seq) return; } if (l.yol.length > 1 || l.jail) { koy(i, g.p[i].pos); sfx.tas(); await wait(500); if (id !== seq) return; }
       tok[i].classList.remove('yuru'); if (l.kira && (l.kira.to === api.seat || i === api.seat)) { sfx.para(); const r = tok[i].getBoundingClientRect(); fx.kivilcim(r.left + 10, r.top + 10, '#ffd23f', 18); } busy = false; ciz();
@@ -59,11 +59,11 @@ EKRAN.tapu = {
       api.soz(my ? { zar: 'Zar at', al: 'Satın alıyor musun?', bitir: 'Turunu tamamla' }[g.ph] : `${kim} oynuyor`, my && g.ph === 'bitir' ? 'Ev kurmak için kendi tapuna dokun.' : '');
     }
     function islemler() {
-      isl.replaceChildren(); const g = G, s = api.seat, p = g.p[s]; if (!api.mine || api.r.phase !== 'game') return; const A = (t, m, c = '') => { const x = btn(c, t, () => api.act(m)); isl.append(x); return x; };
+      isl.replaceChildren(); const g = G, s = api.seat, p = g.p[s]; if (api.r.phase !== 'game') return; if (!api.mine) { if (p && !p.out && !g.teklif && !g.acik) isl.append(btn('', 'Takas teklif et', () => takasSec())); return; } const A = (t, m, c = '') => { const x = btn(c, t, () => api.act(m)); isl.append(x); return x; };
       if (g.teklif) { isl.append(btn('main', 'Teklifi gör', () => { sonTeklif = ''; teklifBak(); })); return; }
       if (g.acik) { const f = g.acik.fiyat; for (const k of [10, 50, 100]) A(`${PR(f + k)}`, { pey: f + k }, k === 10 ? 'main' : '').disabled = p.para < f + k; A('Pas', { pas: true }); return; }
       if (g.borc) { A(`Öde ${PR(g.borc.m)}`, { ode: true }, 'main').disabled = p.para < g.borc.m; isl.append(btn('', 'Takas', () => takasSec())); isl.append(btn('quiet', 'İflas et', () => { if (confirm('İflas edersen oyundan çıkarsın. Emin misin?')) api.act({ iflas: true }); })); return; }
-      if (g.ph === 'al') { const k = g.kare[p.pos]; A(`Satın al ${PR(k.f)}`, { al: true }, 'main').disabled = p.para < k.f; A('Açık artırma', { acik: true }); isl.append(btn('quiet', 'Tapuya bak', () => detay(p.pos))); return; }
+      if (g.ph === 'al') { const k = g.kare[p.pos]; A(`Satın al ${PR(k.f)}`, { al: true }, 'main').disabled = p.para < k.f; A('Açık artırma', { acik: true }); isl.append(btn('quiet', 'Tapuya bak', () => detay(p.pos)), btn('', 'Takas', () => takasSec())); return; }
       if (g.ph === 'zar') { A(p.hapis ? 'Çift için zar at' : 'Zar at', { zar: true }, 'main'); if (p.hapis) { A(`${PR(50)} öde, çık`, { kefalet: true }).disabled = p.para < 50; if (p.kart) A('Çıkış kartı', { cikis: true }); } } else A('Turu bitir', { bitir: true }, 'main'); isl.append(btn('', 'Takas teklif et', () => takasSec()));
     }
     const tapuSatir = (i) => { const k = G.kare[i], x = el('span', 'tapucik' + (G.ip[i] ? ' ip' : '')); x.style.setProperty('--g', GRUP[k.g]); x.append(k.ad); if (G.ev[i]) x.append(el('b', '', G.ev[i] === 5 ? ' otel' : ` ${G.ev[i]} ev`)); return x; };
@@ -105,7 +105,7 @@ EKRAN.tapu = {
           if (neden) d.append(el('p', 'soft orta', neden));
         }
         A(g.ip[i] ? `İpoteği kaldır ${PR(Math.ceil(k.f * .55))}` : `İpotek et +${PR(k.f / 2)}`, { ipotek: true, i }, api.mine && !busy && !g.teklif && !g.acik);
-      } else if (o >= 0 && api.mine && !busy && !g.teklif && !g.acik) r.append(btn('', 'Bu tapu için takas öner', () => takas(o, { ver: [], al: [i] })));
+      } else if (o >= 0 && !g.teklif && !g.acik) r.append(btn('', 'Bu tapu için takas öner', () => takas(o, { ver: [], al: [i] })));
       r.append(btn('quiet', 'Kapat', kapat)); d.append(r); pencere(d);
     }
     function takasSec() { const O = G.p.map((p, i) => i).filter((i) => i !== api.seat && !G.p[i].out); if (O.length === 1) return takas(O[0]); sor('Kiminle takas?', O.map((i) => [i, api.r.seats[i].name]), (i) => takas(i), true); }
@@ -114,10 +114,10 @@ EKRAN.tapu = {
       const me = api.seat, d = el('div', 'stack'), V = { ver: { m: new Set(on.ver || []), para: on.verP || 0, kart: on.verK || 0 }, al: { m: new Set(on.al || []), para: on.alP || 0, kart: on.alK || 0 } }; d.append(el('h2', '', karsi ? `${api.r.seats[to].name} için karşı teklif` : `${api.r.seats[to].name} ile takas`)); const kol = el('div', 'kollar'); d.append(kol);
       for (const [y, kimin, bas] of [['ver', me, 'Sen veriyorsun'], ['al', to, 'Sen istiyorsun']]) {
         const c = el('div', 'kol'); c.style.setProperty('--c', RENK[kimin]); c.append(el('b', '', bas)); const pr = el('div', 'parak'), v = el('output', '', PR(V[y].para)), set = (n) => { V[y].para = Math.max(0, Math.min(G.p[kimin].para, n)); v.textContent = PR(V[y].para); }; pr.append(btn('', '−', () => set(V[y].para - 10)), v, btn('', '+', () => set(V[y].para + 10)), btn('', '+100', () => set(V[y].para + 100))); c.append(pr);
-        const L = G.own.map((o, i) => i).filter((i) => G.own[i] === kimin).sort((a, q) => G.kare[a].g - G.kare[q].g); for (const i of L) { const evli = G.kare[i].g < 8 && G.gr[G.kare[i].g].some((j) => G.ev[j]), lb = el('label', 'check'), cb = el('input'); cb.type = 'checkbox'; cb.checked = V[y].m.has(i); cb.disabled = evli; cb.onchange = () => { if (cb.checked) V[y].m.add(i); else V[y].m.delete(i); }; lb.append(cb, tapuSatir(i)); c.append(lb); } if (!L.length) c.append(el('p', 'soft', 'Tapusu yok.'));
+        const L = G.own.map((o, i) => i).filter((i) => G.own[i] === kimin).sort((a, q) => G.kare[a].g - G.kare[q].g); for (const i of L) { const lb = el('label', 'check'), cb = el('input'); cb.type = 'checkbox'; cb.checked = V[y].m.has(i); cb.onchange = () => { if (cb.checked) V[y].m.add(i); else V[y].m.delete(i); }; lb.append(cb, tapuSatir(i)); c.append(lb); } if (!L.length) c.append(el('p', 'soft', 'Tapusu yok.'));
         if (G.p[kimin].kart) { const lb = el('label', 'check'), cb = el('input'); cb.type = 'checkbox'; cb.checked = !!V[y].kart; cb.onchange = () => { V[y].kart = cb.checked ? 1 : 0; }; lb.append(cb, 'Çıkış kartı'); c.append(lb); } kol.append(c);
       }
-      const r = el('div', 'row'); r.append(btn('main', karsi ? 'Karşı teklifi gönder' : 'Teklif et', async () => { const f = (x) => ({ m: [...x.m], para: x.para, kart: x.kart }), q = { ver: f(V.ver), al: f(V.al) }; if (await api.act(karsi ? { cevap: 'karsi', ...q } : { teklif: { to, ...q } })) kapat(); }), btn('quiet', 'Vazgeç', () => { kapat(); if (karsi) { sonTeklif = ''; teklifBak(); } })); d.append(r); pencere(d);
+      const r = el('div', 'row'); r.append(btn('main', karsi ? 'Karşı teklifi gönder' : 'Teklif et', async () => { const f = (x) => ({ m: [...x.m], para: x.para, kart: x.kart }), q = { ver: f(V.ver), al: f(V.al) }; if (await api.act(karsi ? { cevap: 'karsi', ...q } : { teklif: { to, ...q } })) kapat(); }), btn('quiet', 'Vazgeç', () => { kapat(); if (karsi) { sonTeklif = ''; teklifBak(); } })); d.append(r); pencere(d); acikPencere.dataset.takas = 1; // teklif hazırlarken başkasının zarı pencereyi kapatmasın
     }
     function teklifBak() {
       const t = G.teklif; if (!t) { if (sonTeklif) { sonTeklif = ''; kapat(); if (G.last && G.last.n === G.no) { if (G.last.tip === 'takas') { toast('Anlaşma tamam, tapular el değiştirdi.'); sfx.para(); } else if (G.last.tip === 'red') toast(`${api.ad(G.last.by)} teklifi ${G.last.by === api.seat ? 'reddettin' : 'reddetti'}.`); } } return; }

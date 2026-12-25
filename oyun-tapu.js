@@ -32,6 +32,7 @@ const E = {
   },
   log(G, s, x) { G.log.push({ n: ++G.ln, s, x }); if (G.log.length > 30) G.log.shift(); },
   turn: (G) => (G.teklif ? [G.teklif.to] : G.acik ? [G.acik.t] : G.borc ? [G.borc.s] : [G.t]),
+  disi: (G, s, m) => !!m.teklif && !G.teklif && !G.acik && !G.p[s].out, // takas herkese her an açık
   view: (G, s) => ({ kare: KARE, gr: GR, p: G.p, own: G.own, ev: G.ev, ip: G.ip, t: G.t, ph: G.ph, zar: G.zar, cift: G.cift, tur: G.tur, lim: G.lim, teklif: G.teklif, acik: G.acik, borc: G.borc, log: G.log.slice(-12), last: G.last, no: G.no, servet: range(G.n).map((i) => servet(G, i)), sen: s }),
   // Para öde; yetmezse borç aşamasına geç
   ode(G, s, m, to, why) {
@@ -44,7 +45,7 @@ const E = {
     const p = G.p[s], i = p.pos, k = KARE[i]; G.ph = 'bitir';
     if (mulk(i)) {
       if (G.own[i] < 0) { G.ph = 'al'; return; } if (G.own[i] === s || G.ip[i]) return;
-      const r = kira(G, i, z) * (kart && k.t === 'ulasim' ? 2 : 1); E.log(G, s, `${k.ad} için ${r} kira`); G.last.kira = { to: G.own[i], m: r }; E.ode(G, s, r, G.own[i], `${k.ad} kirası`); return;
+      const r = kira(G, i, z); E.log(G, s, `${k.ad} için ${r} kira`); G.last.kira = { to: G.own[i], m: r }; E.ode(G, s, r, G.own[i], `${k.ad} kirası`); return;
     }
     if (k.t === 'vergi') { E.log(G, s, `${k.ad}: ${k.v}`); E.ode(G, s, k.v, -1, k.ad); return; } if (k.t === 'git') return E.hapse(G, s);
     if (k.t !== 'kart') return;
@@ -62,25 +63,25 @@ const E = {
   },
   acikBitir(G) { const a = G.acik; G.acik = null; G.ph = 'bitir'; if (a.by >= 0) { G.p[a.by].para -= a.fiyat; G.own[a.i] = a.by; E.log(G, a.by, `${KARE[a.i].ad} açık artırmasını ${a.fiyat} ile aldı`); } else E.log(G, G.t, `${KARE[a.i].ad} satılmadı`); },
   teklifOk(G, t) {
-    const chk = (s, d) => { need(d && typeof d === 'object' && Array.isArray(d.m) && d.m.length <= 28 && new Set(d.m).size === d.m.length, 'Teklif bozuk.'); need(isInt(d.para, 0, 1e6) && d.para <= G.p[s].para, 'Teklifteki para kasada yok.'); need(isInt(d.kart, 0, 10) && d.kart <= G.p[s].kart, 'Çıkış kartı yok.'); for (const i of d.m) { need(isInt(i, 0, 40) && G.own[i] === s, 'Tapu sahibi değişmiş.'); need(!(KARE[i].g < 8 && say(G, KARE[i].g)), 'Üzerinde ev olan renk grubu takas edilemez.'); } };
-    chk(t.from, t.ver); chk(t.to, t.al); need(t.ver.m.length + t.al.m.length + t.ver.kart + t.al.kart > 0, 'Teklifte en az bir tapu ya da kart olmalı.');
+    const chk = (s, d) => { need(d && typeof d === 'object' && Array.isArray(d.m) && d.m.length <= 28 && new Set(d.m).size === d.m.length, 'Teklif bozuk.'); need(isInt(d.para, 0, 1e6) && d.para <= G.p[s].para, 'Teklifteki para kasada yok.'); need(isInt(d.kart, 0, 10) && d.kart <= G.p[s].kart, 'Çıkış kartı yok.'); for (const i of d.m) { need(isInt(i, 0, 40) && G.own[i] === s, 'Tapu sahibi değişmiş.'); } };
+    chk(t.from, t.ver); chk(t.to, t.al); need(t.ver.m.length + t.al.m.length + t.ver.kart + t.al.kart + t.ver.para + t.al.para > 0, 'Teklif boş.');
   },
   act(G, s, m) {
     const p = G.p[s], bos = !G.teklif && !G.acik, yonet = bos && (['zar', 'bitir', 'al'].includes(G.ph)); G.no++;
     if (G.teklif) {
       const t = G.teklif;
       if (m.cevap === 'kabul') { E.teklifOk(G, t); const tr = (a, b, d) => { G.p[a].para -= d.para; G.p[b].para += d.para; G.p[a].kart -= d.kart; G.p[b].kart += d.kart; d.m.forEach((i) => { G.own[i] = b; }); }; tr(t.from, t.to, t.ver); tr(t.to, t.from, t.al); G.teklif = null; G.last = { tip: 'takas', by: s, n: G.no }; E.log(G, s, 'teklifi kabul etti'); return; }
-      if (m.cevap === 'karsi') { need(t.kez < 6, 'Pazarlık sınırı doldu: kabul et ya da reddet.'); const q = { from: s, to: t.from, ver: m.ver, al: m.al, kez: t.kez + 1, bas: t.bas }; E.teklifOk(G, q); G.teklif = { from: q.from, to: q.to, ver: { m: q.ver.m, para: q.ver.para, kart: q.ver.kart }, al: { m: q.al.m, para: q.al.para, kart: q.al.kart }, kez: q.kez }; E.log(G, s, 'karşı teklif verdi'); return; }
+      if (m.cevap === 'karsi') { const q = { from: s, to: t.from, ver: m.ver, al: m.al, kez: t.kez + 1, bas: t.bas }; E.teklifOk(G, q); G.teklif = { from: q.from, to: q.to, ver: { m: q.ver.m, para: q.ver.para, kart: q.ver.kart }, al: { m: q.al.m, para: q.al.para, kart: q.al.kart }, kez: q.kez }; E.log(G, s, 'karşı teklif verdi'); return; }
       need(m.cevap === 'red', 'Teklifi yanıtla.'); G.teklif = null; G.last = { tip: 'red', by: s, n: G.no }; E.log(G, s, 'teklifi reddetti'); return;
     }
     if (G.acik) {
       const a = G.acik; if (m.pey) { need(isInt(m.pey, a.fiyat + 1, p.para + 1), p.para <= a.fiyat ? 'Paran yetmiyor.' : 'Daha yüksek bir teklif ver.'); a.fiyat = m.pey; a.by = s; } else { need(m.pas, 'Artır ya da pas de.'); a.var = a.var.filter((i) => i !== s); }
       if (!a.var.length || (a.var.length === 1 && a.by === a.var[0])) return E.acikBitir(G); do a.t = (a.t + 1) % G.n; while (!a.var.includes(a.t)); return;
     }
-    if (m.teklif) { need(yonet || G.borc, 'Şu an teklif verilemez.'); need(!G.borc || G.borc.s === s, 'Sıra sende değil.'); need(isInt(m.teklif.to, 0, G.n) && m.teklif.to !== s && !G.p[m.teklif.to].out, 'Kime teklif vereceğini seç.'); need(++G.denedi <= 6, 'Bu tur için teklif hakkın doldu.'); const q = m.teklif, cp = (d) => ({ m: d && d.m, para: d && d.para, kart: (d && d.kart) || 0 }), t = { from: s, to: q.to, ver: cp(q.ver), al: cp(q.al), kez: 0 }; E.teklifOk(G, t); G.teklif = t; E.log(G, s, 'takas teklif etti'); return; }
+    if (m.teklif) { need(isInt(m.teklif.to, 0, G.n) && m.teklif.to !== s && !G.p[m.teklif.to].out, 'Kime teklif vereceğini seç.'); G.denedi++; const q = m.teklif, cp = (d) => ({ m: d && d.m, para: d && d.para, kart: (d && d.kart) || 0 }), t = { from: s, to: q.to, ver: cp(q.ver), al: cp(q.al), kez: 0 }; E.teklifOk(G, t); G.teklif = t; E.log(G, s, 'takas teklif etti'); return; }
     const i = m.i;
-    if (m.ipotek) { need(isInt(i, 0, 40) && G.own[i] === s, 'Bu tapu sende değil.'); if (G.ip[i]) { const c = Math.ceil(KARE[i].f * .55); need(p.para >= c, 'Paran yetmiyor.'); need(!G.borc, 'Önce borcunu öde.'); p.para -= c; G.ip[i] = false; E.log(G, s, `${KARE[i].ad} ipoteğini kaldırdı`); } else { need(!(KARE[i].g < 8 && say(G, KARE[i].g)), 'Önce bu gruptaki evleri sat.'); p.para += KARE[i].f / 2; G.ip[i] = true; E.log(G, s, `${KARE[i].ad} ipotek edildi`); } return; }
-    if (m.evsat) { need(isInt(i, 0, 40) && G.own[i] === s && G.ev[i] > 0, 'Satılacak ev yok.'); need(GR[KARE[i].g].every((j) => G.ev[j] <= G.ev[i]), 'Evler eşit azaltılmalı.'); G.ev[i]--; p.para += KARE[i].ev / 2; E.log(G, s, `${KARE[i].ad} evi sattı`); return; }
+    if (m.ipotek) { need(isInt(i, 0, 40) && G.own[i] === s, 'Bu tapu sende değil.'); if (G.ip[i]) { const c = Math.ceil(KARE[i].f * .55); need(p.para >= c, 'Paran yetmiyor.'); need(!G.borc, 'Önce borcunu öde.'); p.para -= c; G.ip[i] = false; E.log(G, s, `${KARE[i].ad} ipoteğini kaldırdı`); } else { need(!(KARE[i].g < 8 && GR[KARE[i].g].some((j) => G.own[j] === s && G.ev[j])), 'Önce bu gruptaki evleri sat.'); p.para += KARE[i].f / 2; G.ip[i] = true; E.log(G, s, `${KARE[i].ad} ipotek edildi`); } return; }
+    if (m.evsat) { need(isInt(i, 0, 40) && G.own[i] === s && G.ev[i] > 0, 'Satılacak ev yok.'); need(GR[KARE[i].g].every((j) => G.own[j] !== s || G.ev[j] <= G.ev[i]), 'Evler eşit azaltılmalı.'); G.ev[i]--; p.para += KARE[i].ev / 2; E.log(G, s, `${KARE[i].ad} evi sattı`); return; }
     if (G.borc) {
       const b = G.borc; if (m.ode) { need(p.para >= b.m, 'Para hâlâ yetmiyor: ev sat, ipotek et ya da takas yap.'); G.borc = null; E.ode(G, s, b.m, b.to); return; }
       need(m.iflas, 'Önce borcunu ödemelisin.'); G.borc = null; p.out = true; E.log(G, s, 'iflas etti'); G.last = { tip: 'iflas', by: s, n: G.no };
@@ -100,7 +101,7 @@ const E = {
     need(m.bitir, 'Turunu bitir.'); if (G.son && !p.hapis) { G.son = false; G.ph = 'zar'; return; } G.son = false; E.sira(G);
   },
   /* Bir mülkün s için değeri: grup tamamlama ve rakibi engelleme payıyla */
-  deger(G, s, i) { const k = KARE[i], g = GR[k.g], b = g.filter((j) => j !== i && G.own[j] === s).length; let v = k.f * (G.ip[i] ? .6 : 1); if (k.g < 8) v *= b === g.length - 1 ? 2.3 : b ? 1.35 : 1; else if (k.g === 8) v *= 1 + b * .25; return v; },
+  deger(G, s, i) { const k = KARE[i], g = GR[k.g], b = g.filter((j) => j !== i && G.own[j] === s).length; let v = k.f * (G.ip[i] ? .6 : 1); if (k.g < 8) v *= b === g.length - 1 ? 2.3 : b ? 1.35 : 1; else if (k.g === 8) v *= 1 + b * .25; return v + G.ev[i] * (k.ev || 0) * .9; } /* evler tapuyla birlikte el değiştirir */,
   kazanc(G, s, ver, al) { // takastan s'nin kârı; rakibe tekel vermenin bedeli de düşülür
     const o = al.m.length ? G.own[al.m[0]] : -1; let v = al.para - ver.para + (al.kart - ver.kart) * 40;
     const own = G.own.slice(); al.m.forEach((i) => { G.own[i] = s; }); for (const i of al.m) v += E.deger(G, s, i); G.own = own; for (const i of ver.m) v -= E.deger(G, s, i);

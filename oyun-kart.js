@@ -113,14 +113,14 @@ const pisti = {
   create(n, o, start) { const G = { n, hands: HANDS(o), hand: 0, total: Array(n).fill(0), d: (start + n - 1) % n, no: 0, over: null }; pisti.deal(G); return G; },
   deal(G) {
     G.hand++; G.sum = null; G.no++; let k; do k = shuffle(range(52)); while (ra(k[3]) === 9); // açık kart vale olmasın
-    G.pile = k.splice(0, 4); G.kapali = 3; G.stok = k; G.h = range(G.n).map(() => G.stok.splice(0, 4)); G.pts = Array(G.n).fill(0); G.say = Array(G.n).fill(0); G.pi = Array(G.n).fill(0); G.t = (G.d + 1) % G.n; G.lastCap = -1; G.cap = null; G.gor = [G.pile[3]];
+    G.pile = k.splice(0, 4); G.kapali = 3; G.stok = k; G.h = range(G.n).map(() => G.stok.splice(0, 4)); G.pts = Array(G.n).fill(0); G.say = Array(G.n).fill(0); G.pi = Array(G.n).fill(0); G.t = (G.d + 1) % G.n; G.lastCap = -1; G.cap = null; G.gizli = null; G.gor = [G.pile[3]];
   },
   turn: (G) => [G.t],
-  view: (G, s) => ({ hand: G.h[s], cnt: G.h.map((h) => h.length), pile: G.pile.slice(-4).map((c, i, a) => (G.pile.length - a.length + i < G.kapali ? -1 : c)), pileN: G.pile.length, stok: G.stok.length, say: G.say, pi: G.pi, total: G.total, t: G.t, no: G.no, cap: G.cap, lastBy: G.lastBy, el: G.hand, eller: G.hands }),
+  view: (G, s) => ({ hand: G.h[s], cnt: G.h.map((h) => h.length), pile: G.pile.slice(-4).map((c, i, a) => (G.pile.length - a.length + i < G.kapali ? -1 : c)), pileN: G.pile.length, stok: G.stok.length, say: G.say, pi: G.pi, total: G.total, t: G.t, no: G.no, cap: G.cap, lastBy: G.lastBy, el: G.hand, eller: G.hands, aldi: G.gizli ? G.gizli.by : -1, gizli: G.gizli && G.gizli.by === s ? G.gizli.k : null }), // kapalı üç kartı yalnızca alan görür
   act(G, s, m) {
     has(G.h[s], m.card); drop(G.h[s], m.card); G.no++; G.lastBy = s; const top = G.pile[G.pile.length - 1], c = m.card, n = G.pile.length;
     G.pile.push(c); G.gor.push(c);
-    if (n && (ra(c) === ra(top) || ra(c) === 9)) { const p = n === 1 && ra(c) === ra(top); G.cap = { by: s, pisti: p }; if (p) { G.pi[s]++; G.pts[s] += ra(c) === 9 ? 20 : 10; } G.pause = p ? 1900 : 1200; } else pisti.next(G, s);
+    if (n && (ra(c) === ra(top) || ra(c) === 9)) { const p = n === 1 && ra(c) === ra(top); G.cap = { by: s, pisti: p }; if (p) { G.pi[s]++; G.pts[s] += ra(c) === 9 ? 20 : 10; } G.pause = p ? 1900 : 1200; if (G.kapali) { G.gizli = { by: s, k: G.pile.slice(0, G.kapali) }; G.pause = 2600; } } else pisti.next(G, s);
   },
   take(G, s) { for (const c of G.pile) G.pts[s] += c === 3 * 13 ? 2 : c === 2 * 13 + 8 ? 3 : ra(c) === 12 || ra(c) === 9 ? 1 : 0; G.say[s] += G.pile.length; G.pile = []; G.kapali = 0; },
   next(G, s) {

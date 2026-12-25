@@ -212,6 +212,7 @@ function searchC(P, depth, ms, full) {
 }
 const satranc = {
   id: 'satranc', min: 2, max: 2, legal, make, attacked, king,
+  nisanMs: () => 650, nisan: (G, s, m, f) => ({ sec: [m.m[0]] }),
   create(n, o, start) {
     const B = [4, 2, 3, 5, 6, 3, 2, 4], b = [...B.map((p) => p + 8), ...Array(8).fill(9), ...Array(32).fill(0), ...Array(8).fill(1), ...B];
     return { w: start, P: { b, t: 0, c: 15, ep: -1, h: 0 }, rep: {}, last: null, no: 0, cap: [], over: null };
@@ -275,6 +276,7 @@ function damaMake(b, m, s) {
 }
 const dama = {
   id: 'dama', min: 2, max: 2, moves: damaMoves,
+  nisanMs: () => 650, nisan: (G, s, m, f) => ({ sec: [m.path[0]] }),
   create: (n, o, start) => ({ b: range(64).map((i) => { const y = i >> 3; return y === 1 || y === 2 ? -1 : y === 5 || y === 6 ? 1 : 0; }), t: start, last: null, no: 0, q: 0, over: null }),
   turn: (G) => [G.t],
   view: (G, s) => ({ b: G.b, last: G.last, no: G.no, legal: !G.over && G.t === s ? damaMoves(G.b, s) : [] }),
@@ -326,6 +328,7 @@ const sunk = (sh, shots) => sh.cells.every((c) => shots[c]);
 function boardView(f, shots) { const o = shots.map((s) => (s ? 1 : 0)); if (f) for (const s of f) { const v = sunk(s, shots) ? 3 : 2; for (const c of s.cells) if (shots[c]) o[c] = v; } return o; }
 const amiral = {
   id: 'amiral', min: 2, max: 2, FLEET, validateFleet,
+  nisanMs: (G, m) => (m.cell === undefined ? 0 : 900), nisan: (G, s, m, f) => ({ c: m.cell }),
   create: (n, o, start) => ({ o, ph: 'placing', t: start, f: [null, null], shots: [Array(100).fill(false), Array(100).fill(false)], fired: [0, 0], hits: [0, 0], last: null, no: 0, over: null }),
   turn: (G) => (G.ph === 'placing' ? [0, 1].filter((s) => !G.f[s]) : [G.t]),
   // Rakibin YÜZEN gemilerinin yeri maç bitene kadar asla gönderilmez
@@ -362,33 +365,44 @@ function part(p, x, y) {
   if (Math.hypot(dx, dy - 82) < 12) return 'kafa'; if (segd(dx, dy, 0, 54, 0, 70) < 7) return 'göğüs'; if (segd(dx, dy, 0, 34, 0, 54) < 7) return 'karın';
   if (Math.min(segd(dx, dy, 0, 64, 22, 52), segd(dx, dy, 0, 64, -22, 52)) < 4) return 'kol'; if (Math.min(segd(dx, dy, 0, 34, 13, 0), segd(dx, dy, 0, 34, -13, 0)) < 5) return 'bacak'; return null;
 }
+// Okçular yürür: x zamanla [sol, sag] arasında gidip gelir. Uçuş sırasında yön değişmediği için hedefin yeri önceden bilinir
+const YH = 52;
+function konum(p, t) { if (!p.yon || p.dur || p.sag - p.sol < 1) return p.x; const L = p.sag - p.sol; let u = (p.yon > 0 ? p.x - p.sol : 2 * L - (p.x - p.sol)) + YH * t; u %= 2 * L; return p.sol + (u <= L ? u : 2 * L - u); }
 function fly(G, s, a, p) {
   const me = G.p[s], v = OK.vmax * p / 100, r = a * Math.PI / 180, vx = v * Math.cos(r), vy = v * Math.sin(r), x0 = me.x, y0 = me.y + OK.arm;
   for (let t = 0; t < 8; t += 1 / 240) {
     const x = x0 + vx * t + G.wind * t * t / 2, y = y0 + vy * t - OK.g * t * t / 2;
     if (x < -60 || x > OK.W + 60) return { t, x, y, hit: null };
-    if (t > .02) for (let i = 0; i < G.n; i++) if (i !== s && G.p[i].hp > 0) { const q = part(G.p[i], x, y); if (q) return { t, x, y, hit: i, part: q }; }
+    if (t > .02) for (let i = 0; i < G.n; i++) if (i !== s && G.p[i].hp > 0) { const hx = konum(G.p[i], t); if (Math.abs(hx - x) > 32) continue; const q = part({ x: hx, y: ground(G.T, hx) }, x, y); if (q) return { t, x, y, hit: i, part: q }; }
     if (y < ground(G.T, x)) return { t, x, y, hit: null };
   }
   return { t: 8, x: -99, y: 0, hit: null };
 }
 const okcu = {
   id: 'okcu', min: 2, max: 6, OK,
-  place(G, s) { for (let k = 0; ; k++) { const x = 50 + rnd(OK.W - 100); if (k > 300 || G.p.every((q, i) => i === s || !q || q.hp <= 0 || Math.abs(q.x - x) > (G.n > 4 ? 90 : 150))) return { x, y: ground(G.T, x) }; } },
+  place(G, s) { for (let k = 0; ; k++) { const x = 50 + rnd(OK.W - 100); if (k > 300 || G.p.every((q, i) => i === s || !q || q.hp <= 0 || Math.abs(q.x - x) > (G.n > 4 ? 90 : 150))) return { x, y: ground(G.T, x), yon: 0, dur: false, sol: x, sag: x }; } },
+  alanlar(G) { const S = range(G.n).sort((a, b) => G.p[a].x - G.p[b].x); S.forEach((i, k) => { const p = G.p[i], a = k ? (G.p[S[k - 1]].x + p.x) / 2 + 30 : 40, b = k < G.n - 1 ? (G.p[S[k + 1]].x + p.x) / 2 - 30 : OK.W - 40; p.sol = Math.max(a, p.x - 95); p.sag = Math.min(b, p.x + 95); p.yon = G.o.yuru === 'surekli' ? (rnd(2) ? 1 : -1) : 0; }); },
   create(n, o, start) {
     const G = { n, o, T: [150, 30 + rnd(50), 110 + rnd(60), rnd(628) / 100, 15 + rnd(30), 45 + rnd(40), rnd(628) / 100], p: [], t: start, wind: 0, last: null, no: 0, over: null };
-    for (let i = 0; i < n; i++) G.p[i] = { hp: 100, ...okcu.place(G, i) }; G.wind = o.ruzgar ? rnd(161) - 80 : 0; return G;
+    for (let i = 0; i < n; i++) G.p[i] = { hp: 100, ...okcu.place(G, i) }; okcu.alanlar(G); G.ucus = 0; G.wind = o.ruzgar ? rnd(161) - 80 : 0; return G;
   },
   turn: (G) => [G.t],
-  view: ({ T, p, wind, last, no, t }) => ({ T, p, wind, last, no, t, K: OK }),
+  adim(G, dt, bot) { // çekirdek saniyede ~10 kez çağırır
+    if (G.o.yuru === 'dur') return false; G.ucus = Math.max(0, G.ucus - dt);
+    G.p.forEach((p, i) => { if (p.hp <= 0) return; if (p.dur && (p.durT -= dt) <= 0) p.dur = false; if (!G.ucus && bot(i) && !p.dur && rnd(1000) < dt * 550) p.yon = G.o.yuru === 'dugme' ? rnd(3) - 1 : -p.yon || 1; if (!p.yon || p.dur) return; const L = p.sag - p.sol, x = konum(p, dt), ileri = p.x + p.yon * YH * dt; if (L > 1 && (ileri > p.sag || ileri < p.sol)) p.yon = G.o.yuru === 'dugme' && !bot(i) ? 0 : -p.yon; p.x = Math.max(p.sol, Math.min(p.sag, x)); p.y = ground(G.T, p.x); }); return true;
+  },
+  anlik: (G) => ({ k: G.p.map((p) => [Math.round(p.x * 10) / 10, p.dur ? 0 : p.yon]) }),
+  canli(G, i, d) { const p = G.p[i]; if (d.cek !== undefined && i === G.t) { p.dur = !!d.cek; p.durT = 9; } if (!G.ucus && G.o.yuru !== 'dur' && [-1, 0, 1].includes(d.yon) && (d.yon || G.o.yuru === 'dugme')) p.yon = d.yon; },
+  nisanMs: () => 1000, nisan: (G, s, m, f) => ({ cek: 1, a: Math.round(m.a), p: Math.round(m.p * Math.min(1, f * 1.25)) }), tazele: true,
+  view: ({ T, p, wind, last, no, t, o }) => ({ T, p: p.map(({ hp, x, y, yon }) => ({ hp, x, y, yon })), yuru: o.yuru, wind, last, no, t, K: OK }),
   act(G, s, m) {
     need(Number.isFinite(m.a) && Number.isFinite(m.p), 'Geçersiz atış.'); const a = ((m.a % 360) + 360) % 360, p = Math.max(10, Math.min(100, m.p));
-    const r = fly(G, s, a, p), pos = G.p.map((q) => ({ ...q })); let dmg = 0;
+    const pos = G.p.map(({ hp, x, y }) => ({ hp, x, y })), r = fly(G, s, a, p); let dmg = 0; G.p[s].dur = false; G.ucus = r.t;
     if (r.hit !== null) { dmg = OK.dmg[r.part]; G.p[r.hit].hp = Math.max(0, G.p[r.hit].hp - dmg); }
     G.last = { by: s, a, p, wind: G.wind, t: r.t, x: r.x, y: r.y, hit: r.hit, part: r.part || null, dmg, pos }; G.no++; G.anim = r.t * 1000 + 1300;
     const al = range(G.n).filter((i) => G.p[i].hp > 0); if (al.length === 1) { G.over = { win: al, text: 'Ayakta kalan son okçu.' }; return; }
     do G.t = (G.t + 1) % G.n; while (G.p[G.t].hp <= 0);
-    if (G.o.gez) Object.assign(G.p[s], okcu.place(G, s)); G.wind = G.o.ruzgar ? rnd(161) - 80 : 0;
+    G.wind = G.o.ruzgar ? rnd(161) - 80 : 0;
   },
   bot(G, s, lv) {
     const al = range(G.n).filter((i) => i !== s && G.p[i].hp > 0), C = [];

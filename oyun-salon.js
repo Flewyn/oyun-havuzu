@@ -34,6 +34,7 @@ const tavla = {
     if (m === 1 && d.length === 2 && d[0] !== d[1]) { const b = Math.max(...L.map((x) => x[1])); return L.filter((x) => x[1] === b); } return L;
   },
   zarla(G) { const [a, c] = G.zar; G.d = a === c ? [a, a, a, a] : [a, c]; G.ph = 'oyna'; G.geri = null; G.last = null; G.L = tavla.yasal(G, G.t, G.d); if (!G.L.length) { G.msg = 'Oynayacak yer yok, sıra geçti.'; G.pause = 2400; } else G.msg = ''; },
+  nisanMs: (G, m) => (m.t === 'oyna' ? 450 : 0), nisan: (G, s, m, f) => ({ sec: m.p }),
   turn: (G) => (G.over ? [] : [G.t]),
   act(G, s, m) {
     need(s === G.t, 'Sıra sende değil.'); G.anim = 0;
@@ -76,6 +77,8 @@ function sozluk() {
 const kelime = {
   id: 'kelime', min: 2, max: 4, KARE,
   create(n, o, start) { sozluk(); const G = { n, o, no: 0, t: start, B: Array(KN * KN).fill(null), torba: shuffle(Object.entries(HA).flatMap(([h, k]) => Array(k).fill(h))), P: Array(n).fill(0), pas: 0, ilk: true, log: [], son: [] }; G.el = range(n).map(() => G.torba.splice(0, 7)); return G; },
+  sureDoldu: () => ({ t: 'pas' }), // süre bitince kimsenin yerine kelime yazılmaz
+  nisanMs: (G, m) => (m.t === 'koy' ? 500 + m.h.length * 260 : 0), nisan: (G, s, m, f) => ({ k: m.h.slice(0, Math.ceil(f * m.h.length)).map(([i, r, h]) => [i, h || G.el[s][r], h ? 1 : 0]) }),
   turn: (G) => (G.over ? [] : [G.t]),
   // Y: [[kare, harf, joker]]. Kurala uygunsa {kel, puan} döner
   hesapla(G, Y) {
@@ -128,6 +131,7 @@ const bilardo = {
   takim: (n) => (n === 8 || n === 0 ? -1 : n < 8 ? 0 : 1),
   kalan: (G, s) => (G.tk[s] === null ? G.k : G.T.filter((b) => !b.d && bilardo.takim(b.n) === G.tk[s]).length),
   turn: (G) => (G.over ? [] : [G.t]),
+  nisanMs: () => 1300, nisan: (G, s, m, f) => ({ a: Math.round(m.a * 1000) / 1000, g: Math.round(m.g * Math.max(0, f - .4) / .6), ...(m.x !== undefined ? { x: m.x, y: m.y } : {}) }),
   bosMu(G, x, y) { return x >= F.R && x <= (G.ilk ? 260 : F.W - F.R) && y >= F.R && y <= F.H - F.R && G.T.every((b) => b.n === 0 || b.d || (b.x - x) ** 2 + (b.y - y) ** 2 >= 4 * F.R * F.R) && F.CEP.every(([a, c]) => (a - x) ** 2 + (c - y) ** 2 > 45 * 45); },
   degerlendir(G, s, T, L) { // atıştan sonra kural: {faul, bitti, kazan, devam, tk, dusen}
     const vuru = L.find((e) => e[0] === 'top' && (e[1] === 0 || e[2] === 0)), ilk = vuru ? (vuru[1] === 0 ? vuru[2] : vuru[1]) : null, dus = L.filter((e) => e[0] === 'cep').map((e) => e[1]), tk = G.tk[s]; let faul = '';
@@ -152,9 +156,9 @@ const bilardo = {
     const acik = (x0, y0, x1, y1, yok) => { const dx = x1 - x0, dy = y1 - y0, u = Math.hypot(dx, dy) || 1; return G.T.every((b) => { if (b.d || yok.includes(b.n)) return true; const t = ((b.x - x0) * dx + (b.y - y0) * dy) / u; if (t < 0 || t > u) return true; return ((b.x - x0) * dy - (b.y - y0) * dx) ** 2 / u / u > R2 * .98; }); };
     if (G.ilk) return { t: 'vur', a: gauss() * [.03, .015, .006][lv], g: 82 + rnd(18), x: 240, y: F.H / 2 + rnd(61) - 30 };
     const yerler = G.serbest && lv ? range(lv === 2 ? 26 : 10).map(() => ({ x: 40 + rnd(920), y: 40 + rnd(420) })).filter((p) => bilardo.bosMu(G, p.x, p.y)) : []; const A = [];
-    for (const c of [c0, ...yerler]) for (const b of hedef) for (const [px, py] of F.CEP) { const cx = Math.max(12, Math.min(F.W - 12, px)), cy = Math.max(6, Math.min(F.H - 6, py)), u = Math.hypot(cx - b.x, cy - b.y) || 1, gx = b.x - (cx - b.x) / u * 2 * F.R, gy = b.y - (cy - b.y) / u * 2 * F.R, v = Math.hypot(gx - c.x, gy - c.y) || 1, kes = ((gx - c.x) * (cx - b.x) + (gy - c.y) * (cy - b.y)) / u / v; if (kes < .2 || !acik(b.x, b.y, cx, cy, [0, b.n]) || !acik(c.x, c.y, gx, gy, [0, b.n])) continue; A.push({ c, a: Math.atan2(gy - c.y, gx - c.x), g: Math.min(95, 20 + (v + u / kes) * .045), p: kes * 2 - (u + v) / 900 }); }
+    for (const c of [c0, ...yerler]) for (const b of hedef) for (const [px, py] of F.CEP) { const cx = Math.max(12, Math.min(F.W - 12, px)), cy = Math.max(6, Math.min(F.H - 6, py)), u = Math.hypot(cx - b.x, cy - b.y) || 1, gx = b.x - (cx - b.x) / u * 2 * F.R, gy = b.y - (cy - b.y) / u * 2 * F.R, v = Math.hypot(gx - c.x, gy - c.y) || 1, kes = ((gx - c.x) * (cx - b.x) + (gy - c.y) * (cy - b.y)) / u / v; if (kes < .2 || !acik(b.x, b.y, cx, cy, [0, b.n]) || !acik(c.x, c.y, gx, gy, [0, b.n])) continue; A.push({ c, a: Math.atan2(gy - c.y, gx - c.x), g: Math.min(95, 13 + (v + u / kes) * .03), p: kes * 2 - (u + v) / 900 }); }
     A.sort((a, b) => b.p - a.p); const dene = (a, g, c) => { const T = G.T.map((b) => ({ ...b })); T[0].x = c.x; T[0].y = c.y; T[0].d = 0; T[0].vx = Math.cos(a) * F.VMAX * g / 100; T[0].vy = Math.sin(a) * F.VMAX * g / 100; const L = []; F.calistir(T, L); const D = bilardo.degerlendir(G, s, T, L); return D.bitti ? (D.kazan ? 100 : -100) : D.faul ? -20 : (D.devam ? 20 : 0) + D.dus.length; };
-    let en = null, ep = -1e9; const N = [3, 8, 22][lv]; for (const q of A.slice(0, N)) for (const g of lv === 2 ? [q.g, Math.min(100, q.g * 1.35)] : [q.g]) { const v = dene(q.a, g, q.c) + q.p; if (v > ep) { ep = v; en = { a: q.a, g, c: q.c }; } }
+    let en = null, ep = -1e9; const N = [3, 8, 22][lv]; for (const q of A.slice(0, N)) for (const g of lv === 2 ? [q.g, q.g * .75, Math.min(100, q.g * 1.4)] : [q.g]) { const v = dene(q.a, g, q.c) + q.p; if (v > ep) { ep = v; en = { a: q.a, g, c: q.c }; } }
     if (!en || ep < 0) for (let i = 0; i < [6, 30, 90][lv]; i++) { const b = pick(hedef), a = i < hedef.length * 2 ? Math.atan2(b.y - c0.y, b.x - c0.x) + gauss() * .05 : rnd(6283) / 1000, g = 30 + rnd(60), v = dene(a, g, c0) - 1; if (v > ep) { ep = v; en = { a, g, c: c0 }; } }
     en = en || { a: rnd(6283) / 1000, g: 40, c: c0 }; if (G.serbest) ek = { x: en.c.x, y: en.c.y }; return { t: 'vur', a: en.a + gauss() * [.028, .009, .0018][lv], g: Math.max(8, en.g * (1 + gauss() * [.12, .05, .015][lv])), ...ek };
   },
@@ -165,7 +169,13 @@ const bilardo = {
 const TK = { n: 251, d: 4, g: 330, v: 7.6 }, SILAH = [{ ad: 'Mermi', r: 40, h: 40, n: Infinity }, { ad: 'Büyük bomba', r: 74, h: 58, n: 2 }, { ad: 'Üçlü', r: 32, h: 26, n: 2 }, { ad: 'Toprak', r: 60, h: 0, n: 2 }];
 const tank = {
   id: 'tank', min: 2, max: 4, SILAH,
-  create(n, o, start) { const G = { n, o, no: 0, t: start, tur: 0, last: null }, f = range(4).map(() => rnd(628) / 100), dag = 60 + rnd(80); G.h = range(TK.n).map((i) => { const x = i * TK.d; return Math.max(60, 210 + dag * Math.sin(x / 260 + f[0]) + 46 * Math.sin(x / 97 + f[1]) + 14 * Math.sin(x / 41 + f[2])); }); const y = shuffle(range(n)); G.p = range(n).map((i) => { const x = Math.round(80 + (y[i] + .5) * 840 / n + (rnd(101) - 50) * .8 / n * 2); return { x, hp: 100, a: x < 500 ? 55 : 125, s: SILAH.map((q) => q.n) }; }); for (const p of G.p) { const i = Math.round(p.x / TK.d), z = G.h[i]; for (let k = -5; k <= 5; k++) G.h[i + k] = G.h[i + k] * .25 + z * .75; } G.p.forEach((p) => { p.y = tank.yer(G.h, p.x); }); tank.ruzgar(G); return G; },
+  create(n, o, start) { const G = { n, o, no: 0, t: start, tur: 0, last: null }, f = range(4).map(() => rnd(628) / 100), dag = 60 + rnd(80); G.h = range(TK.n).map((i) => { const x = i * TK.d; return Math.max(60, 210 + dag * Math.sin(x / 260 + f[0]) + 46 * Math.sin(x / 97 + f[1]) + 14 * Math.sin(x / 41 + f[2])); }); const y = shuffle(range(n)); G.p = range(n).map((i) => { const x = Math.round(80 + (y[i] + .5) * 840 / n + (rnd(101) - 50) * .8 / n * 2); return { x, hp: 100, a: x < 500 ? 55 : 125, s: SILAH.map((q) => q.n) }; }); for (const p of G.p) { const i = Math.round(p.x / TK.d), z = G.h[i]; for (let k = -5; k <= 5; k++) G.h[i + k] = G.h[i + k] * .25 + z * .75; } G.p.forEach((p) => { p.y = tank.yer(G.h, p.x); }); tank.ruzgar(G); tank.siraBas(G); return G; },
+  // Sırası gelen, yakıtı kadar sağa sola gidebilir. Dik yamaç ve başka tank durdurur
+  siraBas(G) { G.yakit = 170; G.yon = 0; G.by = null; G.bekle = G.bekle || 0; },
+  adim(G, dt, bot) { const s = G.t, P = G.p[s]; if (bot(s) && !G.by) G.by = { d: rnd(2) ? 1 : -1, m: rnd(3) ? 30 + rnd(90) : 0 }; if (bot(s)) { G.yon = G.by.m > 0 && G.bekle <= 0 ? G.by.d : 0; } if (G.bekle > 0) G.bekle -= dt; if (!G.yon || G.yakit <= 0) return false; const u = Math.min(95 * dt, G.yakit), x = P.x + G.yon * u, y = tank.yer(G.h, x), dik = (y - P.y) / u; if (x < 18 || x > 982 || dik > 1.7 || G.p.some((q, i) => i !== s && q.hp > 0 && Math.abs(q.x - x) < 36)) { if (G.by) G.by.m = 0; G.yon = 0; return true; } P.x = x; P.y = y; G.yakit -= u; if (G.by) G.by.m -= u; return true; },
+  anlik: (G) => ({ k: G.p.map((p) => [Math.round(p.x * 10) / 10, Math.round(p.y)]), y: Math.round(G.yakit) }),
+  canli(G, i, d) { if (i === G.t && [-1, 0, 1].includes(d.yon)) G.yon = d.yon; },
+  nisanMs: () => 1100, nisan: (G, s, m, f) => ({ a: Math.round((G.p[s].a + (m.a - G.p[s].a) * f) * 2) / 2, g: Math.round(m.g * f), s: m.s }), tazele: true,
   ruzgar(G) { G.w = G.o.ruzgar ? rnd(121) - 60 : 0; },
   yer(h, x) { const q = Math.max(0, Math.min(TK.n - 1.001, x / TK.d)), i = q | 0, f = q - i; return h[i] * (1 - f) + h[i + 1] * f; },
   uc(h, P, s, a, g, w, yol) { // merminin yolu; çarptığı yeri döner
@@ -179,11 +189,11 @@ const tank = {
     need(s === G.t, 'Sıra sende değil.'); need(Number.isFinite(m.a) && Number.isFinite(m.g) && isInt(m.s, 0, SILAH.length), 'Bozuk hamle.'); const P = G.p[s], S = SILAH[m.s]; need(P.s[m.s] > 0, 'Bu silah bitti.'); P.s[m.s]--; const a = Math.max(0, Math.min(180, m.a)), g = Math.max(10, Math.min(100, m.g)); P.a = Math.round(a * 10) / 10; const h0 = G.h.map(Math.round), once = G.p.map((p) => ({ x: p.x, y: p.y, hp: p.hp })), atis = []; let en = 0;
     for (const e of m.s === 2 ? [-5, 0, 5] : [0]) { const yol = [], c = tank.uc(G.h, G.p, s, a + e, g, G.w, yol); atis.push({ yol, c: c && c.map(Math.round), r: S.r }); en = Math.max(en, yol.length / 2 * .04); }
     const zarar = Array(G.n).fill(0); for (const q of atis) if (q.c) { G.p.forEach((p, i) => { if (p.hp <= 0 || !S.h) return; const u = Math.hypot(p.x - q.c[0], p.y + 9 - q.c[1]), e = S.r + 14; if (u < e) zarar[i] += S.h * (u < 18 ? 1 : 1 - (u - 18) / (e - 18) * .85); }); tank.patlat(G, q.c[0], q.c[1], S); }
-    G.p.forEach((p, i) => { const y = tank.yer(G.h, p.x), dus = p.y - y; if (p.hp > 0 && dus > 34) zarar[i] += (dus - 34) * .28; p.y = y; zarar[i] = Math.min(p.hp, Math.round(zarar[i])); p.hp -= zarar[i]; }); G.no++; G.last = { s, a: P.a, g: Math.round(g), w: G.w, silah: m.s, atis, zarar, h: h0, p: once }; G.anim = en * 1000 + 1500;
+    G.p.forEach((p, i) => { const y = tank.yer(G.h, p.x), dus = p.y - y; if (p.hp > 0 && dus > 34) zarar[i] += (dus - 34) * .28; p.y = y; zarar[i] = Math.min(p.hp, Math.round(zarar[i])); p.hp -= zarar[i]; }); G.no++; G.last = { s, a: P.a, g: Math.round(g), w: G.w, silah: m.s, atis, zarar, h: h0, p: once }; G.anim = en * 1000 + 1500; G.bekle = en + 1.5;
     const sag = range(G.n).filter((i) => G.p[i].hp > 0); if (sag.length <= 1) { G.over = { win: sag, text: sag.length ? `${G.p[sag[0]].hp} canla ayakta kaldı.` : 'Son atışta herkes vuruldu.' }; return; }
-    do { G.t = (G.t + 1) % G.n; } while (G.p[G.t].hp <= 0); if (++G.tur >= G.n * 25) { const b = Math.max(...G.p.map((p) => p.hp)); G.over = { win: range(G.n).filter((i) => G.p[i].hp === b), text: 'Atış sınırı doldu, canı en çok olan kazandı.' }; return; } tank.ruzgar(G);
+    do { G.t = (G.t + 1) % G.n; } while (G.p[G.t].hp <= 0); if (++G.tur >= G.n * 25) { const b = Math.max(...G.p.map((p) => p.hp)); G.over = { win: range(G.n).filter((i) => G.p[i].hp === b), text: 'Atış sınırı doldu, canı en çok olan kazandı.' }; return; } tank.ruzgar(G); tank.siraBas(G);
   },
-  view: (G, s) => ({ no: G.no, h: G.h.map(Math.round), p: G.p.map((p, i) => ({ x: p.x, y: Math.round(p.y), hp: p.hp, a: p.a, ...(i === s ? { s: p.s.map((q) => (q === Infinity ? -1 : q)) } : {}) })), w: G.w, t: G.t, last: G.last, K: TK }),
+  view: (G, s) => ({ no: G.no, h: G.h.map(Math.round), p: G.p.map((p, i) => ({ x: p.x, y: Math.round(p.y), hp: p.hp, a: p.a, ...(i === s ? { s: p.s.map((q) => (q === Infinity ? -1 : q)) } : {}) })), w: G.w, t: G.t, yakit: Math.round(G.yakit), last: G.last, K: TK }),
   bot(G, s, lv) {
     const P = G.p, dus = range(G.n).filter((i) => i !== s && P[i].hp > 0); let en = null, eu = 1e9; const h = lv === 0 ? pick(dus) : dus.reduce((a, b) => (P[b].hp + Math.abs(P[b].x - P[s].x) * .05 < P[a].hp + Math.abs(P[a].x - P[s].x) * .05 ? b : a)), yon = P[h].x > P[s].x;
     const bak = (a, g) => { const c = tank.uc(G.h, P, s, a, g, G.w); if (!c) return; const u = Math.hypot(c[0] - P[h].x, c[1] - P[h].y - 9) + (Math.hypot(c[0] - P[s].x, c[1] - P[s].y) < 90 ? 400 : 0); if (u < eu) { eu = u; en = [a, g]; } };

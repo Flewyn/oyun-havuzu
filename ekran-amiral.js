@@ -182,7 +182,7 @@ function editShips() {
 
 
 const canFire = (c) => V && !busy && V.phase === 'battle' && V.myTurn && topBoard === 'opp' && V.opp.board[c] === 0;
-function aim(c) { target = c; opp.mark(c); bFire.disabled = c === null; bFire.textContent = c !== null ? `${label(c)} ateş!` : V && V.myTurn ? 'Kare seç' : 'Bekle'; }
+function aim(c) { if (c !== target && V && V.myTurn && V.phase === 'battle') api.canli({ c }); target = c; opp.mark(c); bFire.disabled = c === null; bFire.textContent = c !== null ? `${label(c)} ateş!` : V && V.myTurn ? 'Kare seç' : 'Bekle'; }
 async function fire(c) { if (firing || !canFire(c)) return; firing = true; aim(null); await api.act({ cell: c }); firing = false; }
 opp.cells.forEach((b, c) => b.addEventListener('click', () => { if (!canFire(c)) return; if (!coarse || target === c) fire(c); else aim(c); }));
 function fleetList(side, sunk) { liste.replaceChildren(...FLEET.map((f, i) => { const li = el('li', (side ? 'red' : 'blue') + (sunk[i] ? ' gone' : '')); li.innerHTML = shipSvg(i, false); li.append(f.name); return li; })); }
@@ -193,7 +193,7 @@ function renderPlace() {
   mine.sea.classList.toggle('edit', editing); api.soz(editing ? 'Filonu yerleştir' : 'Rakip yerleştiriyor', editing ? 'Sürükle: taşı. Dokun: döndür.' : 'O da hazır olunca savaş başlar.');
 }
 async function playShot(l) {
-  const id = ++seq, board = l.mine ? opp : mine; busy = true; api.sure(null); aim(null); showTop(l.mine ? 'opp' : 'mine', false); const to = board.center(l.cell);
+  const id = ++seq, board = l.mine ? opp : mine; busy = true; mine.mark(null); api.sure(null); aim(null); showTop(l.mine ? 'opp' : 'mine', false); const to = board.center(l.cell);
   if (!calm) { fx.shell({ x: innerWidth / 2, y: l.mine ? innerHeight + 20 : -20 }, to, 480); sfx.fire(); await wait(480); if (id !== seq) return; }
   const { me, opp: o } = V, b = l.mine ? o : me; board.setCells(b.board);
   if (l.mine) opp.setShips(o.fleet && o.fleet.map((s, i) => (o.sunk[i] ? s : null)), o.sunk); else mine.setShips(me.fleet, me.sunk);
@@ -212,7 +212,7 @@ function settle() {
   api.soz(battle ? (my ? 'Ateş sırası sende' : `${api.ad(1 - ben)} nişan alıyor`) : 'Oyun bitti', last ? (battle ? shotText(last) : `${V.fired} atışta ${V.hits} isabet.`) : my ? 'Vurmak istediğin kareyi seç.' : 'Filon ateş altında.');
 }
 return {
-  kendi: true, ek: (i, g) => `${(i === ben ? g.me : g.opp).sunk.filter((x) => !x).length} gemi`, bitir() { seq++; api.tema('deniz'); },
+  kendi: true, canli(s, d) { if (s !== api.seat && V && V.phase === 'battle' && !V.myTurn && !busy) mine.mark(Number.isInteger(d.c) ? d.c : null); }, ek: (i, g) => `${(i === ben ? g.me : g.opp).sunk.filter((x) => !x).length} gemi`, bitir() { seq++; api.tema('deniz'); },
   guncelle(g) {
     V = g; cap.mine.textContent = 'Senin filon'; cap.opp.textContent = `${api.ad(1 - ben)} filosu`; const place = g.phase === 'placing'; boards.classList.toggle('place', place); wrap.opp.hidden = place; if (place) return renderPlace();
     const l = g.last, fresh = shotSeen !== null && g.shotNo === shotSeen + 1 && l && !document.hidden; shotSeen = g.shotNo; draft = null; placeKey = ''; mine.sea.classList.remove('edit'); if (fresh) playShot(l); else if (!busy) settle(); else api.sure(null);
